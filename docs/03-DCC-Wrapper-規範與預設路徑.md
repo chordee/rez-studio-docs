@@ -82,7 +82,7 @@ if not os.path.exists(dcc_root):
 ### 4. 嚴格定義根變數與二進位執行路徑
 - **Houdini**：必須注入 `HFS` 與 `PATH.prepend("{hfs}/bin")`。
 - **Maya**：必須注入 `MAYA_LOCATION` 與 `PATH.prepend("{maya}/bin")`。
-- **Nuke**：必須將安裝根目錄加入 `PATH`，並為 Windows 提供 `bin/*.cmd` 實體 shim。
+- **Nuke**：必須將安裝根目錄加入 `PATH`，並分別於 `bin/windows/` 與 `bin/linux/` 提供跨平台實體 shim，不依賴 shell alias。
 
 ### 5. 理解 Rez 變數初次賦值的覆寫行為
 > [!IMPORTANT]
@@ -125,13 +125,23 @@ X:/rez-system/packages/ (Linux: /mnt/x/rez-system/packages/)
     ├── 15.1.1/
     │   ├── package.py
     │   └── bin/
-    │       ├── nuke.cmd
-    │       ├── nukex.cmd
-    │       └── nukestudio.cmd
+    │       ├── windows/
+    │       │   ├── nuke.cmd
+    │       │   ├── nukex.cmd
+    │       │   └── nukestudio.cmd
+    │       └── linux/
+    │           ├── nuke
+    │           ├── nukex
+    │           └── nukestudio
     └── 17.1.1/
         ├── package.py
         └── bin/
-            ├── nuke.cmd
-            ├── nukex.cmd
-            └── nukestudio.cmd
+            ├── windows/
+            │   ├── nuke.cmd
+            │   ├── nukex.cmd
+            │   └── nukestudio.cmd
+            └── linux/
+                ├── nuke
+                ├── nukex
+                └── nukestudio
 ```
