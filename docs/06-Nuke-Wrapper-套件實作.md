@@ -38,7 +38,7 @@ X:/rez-system/packages/nuke/ (Linux: /mnt/x/rez-system/packages/nuke/)
 
 ### 2. Shim 腳本內容範例
 
-兩平台的 Shim 皆不寫死執行檔名稱，改讀 `package.py` 匯出的 `NUKE_EXE`（例如 `Nuke15.1.exe` 或 `Nuke15.1`），並於偵測到 `STUDIO_NUKE_FARM_HOME` 時僅在啟動 Nuke 的局部環境中覆寫 `HOME`。因此所有版本的 `bin/` 內容完全相同，新增版本時可直接複製整個 `bin/` 目錄。
+兩平台的 Shim 皆不寫死執行檔名稱，改讀 `package.py` 匯出的 `NUKE_EXE`（例如 `Nuke15.1.exe` 或 `Nuke15.1`），並於偵測到 `STUDIO_NUKE_FARM_HOME` 時僅在啟動 Nuke 的局部環境中覆寫 `HOME`。工作站會清除繼承的 `STUDIO_NUKE_FARM_HOME`，避免誤用農場路徑。[Foundry 文件](https://support.foundry.com/hc/en-us/articles/207271649-Q100048-Locating-the-default-nuke-directory) 說明 Windows 未設 `HOME` 時會依 `HOMEDRIVE` 與 `HOMEPATH` 定位 `.nuke`。所有版本的 `bin/` 內容完全相同，新增版本時可直接複製整個 `bin/` 目錄。
 
 #### Windows（`bin/windows/*.cmd`）
 
@@ -162,13 +162,13 @@ def commands():
         env.PATH.prepend("{root}/bin/linux")
 
     # 6. 條件式農場隔離策略：僅在算圖節點隔離 ~/.nuke 與暫存目錄
-    # Nuke 沒有專用的 NUKE_USER_PREF_DIR，而是讀取 HOME（Windows 未設時回退 USERPROFILE）下的 .nuke/。
+    # Nuke 從 HOME 下讀取 .nuke/。Windows 未設定 HOME 時使用 HOMEDRIVE 與 HOMEPATH。
     # 為避免在 Rez 環境中全域覆寫 HOME 影響同環境內其他工具（SSH、Git、Rez 等），
     # 此處只匯出 STUDIO_NUKE_FARM_HOME，由實體 Shim 在啟動 Nuke 前局部覆寫 HOME。
-    if defined("STUDIO_FARM_NODE"):
+    if defined("STUDIO_FARM_NODE") and getenv("STUDIO_FARM_NODE") == "1":
         prefs_root = "/var/cache/farm-prefs" if system.platform == "linux" else "C:/farm-prefs"
         nuke_farm_home = f"{prefs_root}/nuke"
-        if not os.path.exists(nuke_farm_home):
+        if not os.path.isdir(nuke_farm_home):
             stop(
                 f"[Rez Wrapper] 找不到 Nuke 農場偏好目錄！\n"
                 f"預期路徑: {nuke_farm_home}\n"
@@ -176,6 +176,8 @@ def commands():
             )
         env.STUDIO_NUKE_FARM_HOME = nuke_farm_home
         env.NUKE_TEMP_DIR = f"{nuke_farm_home}/temp"
+    elif defined("STUDIO_NUKE_FARM_HOME"):
+        unsetenv("STUDIO_NUKE_FARM_HOME")
 ```
 
 `17.1.1/package.py` 使用相同內容，只需將 `version` 改為 `"17.1.1"`。通用轉換邏輯會將 Rez 版本組成 Foundry 發行號 `17.1v1`，並匯出 `NUKE_EXE=Nuke17.1.exe`／`Nuke17.1` 供 Shim 使用，`bin/windows/` 與 `bin/linux/` 內的 Shim 無須修改。
@@ -203,9 +205,9 @@ def commands():
    Nuke 原廠二進位自帶完整的 RPATH 尋址機制，避免手動 prepend `LD_LIBRARY_PATH` 造成與外部工具的動態函式庫衝突。
 4. **條件式農場隔離：`STUDIO_NUKE_FARM_HOME` 與 `NUKE_TEMP_DIR`**：
    - **為何不在農場常駐使用 `--safe`**：`--safe` 雖會略過 `~/.nuke`，但也會一併停用 `NUKE_PATH` 與第三方 OFX 外掛，會讓依賴工作室或專案工具的算圖失效，只適合排錯時手動使用。
-   - **為何不直接在 `commands()` 全域覆寫 `HOME`**：在同一個 `rez-env` 中若同時執行其他工具（例如 Git、SSH 或呼叫 Rez 本身），全域修改 `HOME` 會波及這些程式。改由 `package.py` 匯出 `STUDIO_NUKE_FARM_HOME` 並由 Shim 在啟動 Nuke 前才局部改寫 `HOME`，即可將影響收斂在 Nuke 行程內（暫存目錄則透過 `NUKE_TEMP_DIR` 導向 `farm-prefs/nuke/temp`）。
+   - **為何不直接在 `commands()` 全域覆寫 `HOME`**：在同一個 `rez-env` 中若同時執行其他工具（例如 Git、SSH 或呼叫 Rez 本身），全域修改 `HOME` 會波及這些程式。改由 `package.py` 匯出 `STUDIO_NUKE_FARM_HOME` 並由 Shim 在啟動 Nuke 前才局部改寫 `HOME`，即可將影響收斂在 Nuke 行程內（暫存目錄則透過 `NUKE_TEMP_DIR` 導向部署時預建的 `farm-prefs/nuke/temp`，見 02 第二節）。
    - **直接呼叫原生執行檔的限制**：若算圖外掛直接指定呼叫 `Nuke15.1`／`Nuke15.1.exe` 而繞過 `nuke` shim，`HOME` 不會被自動切換。農場派送腳本應統一呼叫 `nuke` shim（或由派送端明確設定 `HOME`）。
-   - **授權機制提醒**：若工作室使用登入型訂閱授權（Subscription Licensing）而非 RLM 浮動授權伺服器（`foundry_LICENSE`），局部修改 `HOME` 會改變 Foundry 讀取本地授權快取的路徑；在農場節點上應明確設定 `foundry_LICENSE` 或 `FN_SUBSCRIPTION_LICENSE_DIR`。
+   - **授權機制**：`foundry_LICENSE` 用於指定 RLM 授權伺服器。若使用登入型授權，請以 Worker 身分檢查 [Foundry 登入權杖目錄](https://support.foundry.com/hc/en-us/articles/14178296382226-Q100681-How-to-fix-system-lock-Failed-to-lock-during-LicenseInterprocessLockTryGuard-in-Nuke-14-0-and-above)。Linux 預設使用 `$HOME/.local/share/Foundry/Tokens`，Shim 切換 `HOME` 後需確認新位置可用。Windows 預設使用 `%LOCALAPPDATA%\Foundry\Tokens`，單獨切換 `HOME` 不會改變此路徑。
    - **同機並發共用**：同一節點上的 Nuke 農場任務會共用 `farm-prefs/nuke`；需要逐任務隔離時由派送端另行處理。Windows／Linux 農場隔離行為尚待實機驗證。
 
 ---

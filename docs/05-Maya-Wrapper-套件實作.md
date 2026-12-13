@@ -65,20 +65,21 @@ def commands():
     # 將 Maya 的二進位執行檔目錄置頂 (包含 maya, mayapy, Render 以及 Windows 的 mayabatch.exe)
     env.PATH.prepend(f"{maya_root}/bin")
 
-    # 4. 條件式農場隔離策略：僅在算圖節點重定向 MAYA_APP_DIR
+    # 4. 條件式農場隔離策略：僅在算圖節點重定向 MAYA_APP_DIR 與 MAYA_ENV_DIR
     # - 美術工作站：維持預設（Windows: ~/Documents/maya；Linux: ~/maya），保留個人偏好與 Shelf
     # - 算圖農場：導向部署時預建、僅 Worker 可寫入的目錄（見 02 第二節），
     #   避免家目錄中的 Maya.env、modules/、scripts/ 與 plug-ins/ 被帶入農場
-    if defined("STUDIO_FARM_NODE"):
+    if defined("STUDIO_FARM_NODE") and getenv("STUDIO_FARM_NODE") == "1":
         prefs_root = "/var/cache/farm-prefs" if system.platform == "linux" else "C:/farm-prefs"
         maya_app_dir = f"{prefs_root}/maya"
-        if not os.path.exists(maya_app_dir):
+        if not os.path.isdir(maya_app_dir):
             stop(
                 f"[Rez Wrapper] 找不到 Maya 農場偏好目錄！\n"
                 f"預期路徑: {maya_app_dir}\n"
-                f"Maya 不會自行建立 MAYA_APP_DIR，請確認部署已預先建立並授權 Worker 寫入（見 02 第二節）。"
+                f"請依部署規範預建目錄並授權 Worker 寫入（見 02 第二節）。"
             )
         env.MAYA_APP_DIR = maya_app_dir
+        env.MAYA_ENV_DIR = maya_app_dir
 ```
 
 ---
@@ -94,9 +95,9 @@ def commands():
 4. **移除 Linux `LD_LIBRARY_PATH` 與空字串初始化**：
    - Maya 本身依賴自身的 RPATH 讀取庫檔，不應全域 prepend `LD_LIBRARY_PATH`。
    - 諸如 `MAYA_MODULE_PATH` 等變數無需在 Wrapper 中預先初始化為空字串，外掛套件（如 Maya-USD）在首次 `append()` 時即可正確建立變數。
-5. **`MAYA_APP_DIR` 條件式農場隔離機制**：
-   透過 `if defined("STUDIO_FARM_NODE"):` 僅在算圖節點重導 `MAYA_APP_DIR` 至 `C:/farm-prefs/maya` 或 `/var/cache/farm-prefs/maya`，藉此隔離個人家目錄（Windows `~/Documents/maya`／Linux `~/maya`）內的 `Maya.env`、`modules/`、`scripts/`、`plug-ins/` 與 `<ver>/prefs/`，而不影響美術工作站保存個人工作架與偏好設定。
-   - **必須由部署預先建立**：與 Houdini 不同，若 `MAYA_APP_DIR` 指向不存在的目錄，Maya 會直接報錯中止（`Unable to locate valid MAYA_APP_DIR`），不會自行建立父目錄。因此由 [02 第二節](02-客戶端與算圖農場部署.md) 的 `setup_client.ps1 -FarmNode`、Linux systemd `CacheDirectory=` 或 `systemd-tmpfiles` 預建 `maya/` 並收緊權限，並在 `commands()` 中以 `stop()` Fail Fast。
+5. **Maya 農場偏好與 `Maya.env` 隔離**：
+   僅在 `STUDIO_FARM_NODE=1` 時，將 `MAYA_APP_DIR` 與 `MAYA_ENV_DIR` 同時指向 `C:/farm-prefs/maya` 或 `/var/cache/farm-prefs/maya`。依 [Autodesk 的搜尋順序](https://help.autodesk.com/cloudhelp/2024/ENU/Maya-EnvVar/files/GUID-8EFB1AC1-ED7D-4099-9EEE-624097872C04.htm)，Maya 優先讀取 `MAYA_ENV_DIR` 下的 `Maya.env`。若只改 `MAYA_APP_DIR`，Worker 仍可能讀到父行程指定的個人設定。此範例讓同一節點的 Maya 版本共用農場根目錄下的 `maya/Maya.env`。
+   - **部署時預建目錄**：目前僅在 Windows 上以 Maya 2027 的 `mayapy` 實測過：父目錄可寫入時，Maya 會自行建立 `MAYA_APP_DIR`；Linux、GUI 與 `Render` 尚未驗證。為了讓部署端統一控管權限，仍依 [02 第二節](02-客戶端與算圖農場部署.md) 預建 `maya/` 並授權 Worker。目錄缺失時由 Wrapper 呼叫 `stop()` 中止。
    - **邊界與限制**：`MAYA_APP_DIR` 只隔離使用者家目錄層級，**無法**取代系統共享模組的清理（`Common Files/.../mayausd.mod` 仍須依 [03](03-DCC-Wrapper-規範與預設路徑.md) 與 [10](10-Maya-USD外掛套件實作.md) 停用或移除）。同節點上各任務會共用這個目錄，需要逐任務隔離時由派送端另行處理；Windows／Linux 農場實機隔離行為尚待實測驗證。
 
 ---

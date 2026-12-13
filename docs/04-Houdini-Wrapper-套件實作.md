@@ -81,10 +81,10 @@ def commands():
 
     # (B) 條件式農場隔離策略：僅在算圖節點重定向 HOUDINI_USER_PREF_DIR
     # 注意：HOUDINI_PACKAGE_DIR 只是追加目錄，Houdini 預設依然會掃描 $HOUDINI_USER_PREF_DIR/packages。
-    # 透過父環境的 STUDIO_FARM_NODE 變數識別農場節點（defined() 可正確讀取父環境）：
+    # 只在 STUDIO_FARM_NODE 的值為 1 時啟用農場隔離。
     # - 美術工作站：維持預設家目錄（保留使用者個人的 Desktop、Shelf、Hotkey 等偏好設定）
     # - 算圖農場：導向部署時建立、僅 Worker 可寫入的目錄（見 02 第二節），避免本機 ~/houdiniX.X/packages 被帶入農場
-    if defined("STUDIO_FARM_NODE"):
+    if defined("STUDIO_FARM_NODE") and getenv("STUDIO_FARM_NODE") == "1":
         prefs_root = "/var/cache/farm-prefs" if system.platform == "linux" else "C:/farm-prefs"
         env.HOUDINI_USER_PREF_DIR = f"{prefs_root}/houdini/__HVER__"
 ```
@@ -100,7 +100,7 @@ def commands():
 3. **`HOUDINI_USER_PREF_DIR` 條件式農場隔離機制**：
    SideFX 官方規格中，`HOUDINI_PACKAGE_DIR` 是**額外追加**搜尋目錄，無法阻止 Houdini 去讀取使用者的 `~/houdini20.5/packages/*.json`。
    若無條件覆寫 `HOUDINI_USER_PREF_DIR`，會導致美術工作站每次啟動都被導向空目錄而遺失個人工具架與熱鍵，且在 Windows 上會造成多使用者共用同一暫存目錄。
-   因此透過 `if defined("STUDIO_FARM_NODE"):` 進行條件式隔離（`defined()` 可正確讀取父環境變數）：
+   Wrapper 先以 `defined()` 確認變數存在，再以 `getenv()` 比對值是否為 `"1"`。
    - **工作站（美術）**：維持預設路徑，確保個人操作習慣與設定不被破壞。
    - **算圖農場（Worker）**：由農場環境變數宣告 `STUDIO_FARM_NODE=1`，將偏好目錄重定向至 `/var/cache/farm-prefs/houdini/__HVER__` 或 `C:/farm-prefs/houdini/__HVER__`，讓農場上的 `&` 不會帶入使用者家目錄中的本機測試外掛。
      - **根目錄由部署建立並收緊權限**：Windows 由 `setup_client.ps1 -FarmNode` 建立 `C:\farm-prefs`，Linux 由 systemd `CacheDirectory=` 或 `systemd-tmpfiles` 建立 `/var/cache/farm-prefs`；只有 SYSTEM／root、系統管理員與 Worker 執行身分可寫入（見 [02 第二節](02-客戶端與算圖農場部署.md)）。不要改用 `C:\temp` 或 `/var/tmp` 這類任何帳號都能預先建立內容的位置。
