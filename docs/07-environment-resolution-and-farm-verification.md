@@ -11,9 +11,14 @@ This document provides end-to-end simulation steps covering workstation resoluti
 ### 1. First Resolve (Cold Resolve)
 Run a multi-DCC resolve request on an artist workstation (Windows or Linux):
 
-```bash
-# Shared command for Windows PowerShell and Linux Bash: request Houdini 20.5.278, Maya 2024, and Nuke 15.1.1
+```powershell
+# Windows PowerShell: request Houdini 20.5.278, Maya 2024, and Nuke 15.1.1
 rez-env houdini==20.5.278 maya==2024 nuke==15.1.1 -- python -c "import os; print('HFS:', os.environ.get('HFS')); print('MAYA_LOCATION:', os.environ.get('MAYA_LOCATION')); print('NUKE_LOCATION:', os.environ.get('NUKE_LOCATION'))"
+```
+
+```bash
+# Linux: unversioned `python` is not guaranteed (PEP 394), so print the variables with printenv
+rez-env houdini==20.5.278 maya==2024 nuke==15.1.1 -- printenv HFS MAYA_LOCATION NUKE_LOCATION
 ```
 
 * **Internal behavior**:
@@ -27,10 +32,10 @@ rez-env houdini==20.5.278 maya==2024 nuke==15.1.1 -- python -c "import os; print
   MAYA_LOCATION: C:/Program Files/Autodesk/Maya2024
   NUKE_LOCATION: C:/Program Files/Nuke15.1v1
 
-  # Linux
-  HFS: /opt/hfs20.5.278
-  MAYA_LOCATION: /usr/autodesk/maya2024
-  NUKE_LOCATION: /usr/local/Nuke15.1v1
+  # Linux (printenv prints values only, in request order)
+  /opt/hfs20.5.278
+  /usr/autodesk/maya2024
+  /usr/local/Nuke15.1v1
   ```
 
 > [!NOTE]
@@ -57,8 +62,14 @@ rez-env houdini==20.5.278 maya==2024 nuke==15.1.1 -- echo "Environment Resolved"
 
 Multiple DCC versions coexist cleanly in the central repository. Newer shows establish isolated contexts via exact requests (`==`):
 
-```bash
+```powershell
+# Windows PowerShell
 rez-env houdini==22.0.368 maya==2027 nuke==17.1.1 -- python -c "import os; print('HFS:', os.environ.get('HFS')); print('MAYA_LOCATION:', os.environ.get('MAYA_LOCATION')); print('NUKE_LOCATION:', os.environ.get('NUKE_LOCATION'))"
+```
+
+```bash
+# Linux
+rez-env houdini==22.0.368 maya==2027 nuke==17.1.1 -- printenv HFS MAYA_LOCATION NUKE_LOCATION
 ```
 
 Expected output:
@@ -70,9 +81,9 @@ MAYA_LOCATION: C:/Program Files/Autodesk/Maya2027
 NUKE_LOCATION: C:/Program Files/Nuke17.1v1
 
 # Linux
-HFS: /opt/hfs22.0.368
-MAYA_LOCATION: /usr/autodesk/maya2027
-NUKE_LOCATION: /usr/local/Nuke17.1v1
+/opt/hfs22.0.368
+/usr/autodesk/maya2027
+/usr/local/Nuke17.1v1
 ```
 
 Old and new Wrappers never overwrite each other; each exact request set generates distinct resolve entries and cache keys.
@@ -104,8 +115,15 @@ def commands():
 ### 2. Verify Track B Precedence
 Run locally as the TD:
 
-```bash
+```powershell
+# Windows PowerShell
 rez-env studio_pipeline==1.2.1 -- python -c "import os; print(os.environ.get('STUDIO_PIPELINE_MODE'))"
+# Output: DEV_LOCAL
+```
+
+```bash
+# Linux
+rez-env studio_pipeline==1.2.1 -- printenv STUDIO_PIPELINE_MODE
 # Output: DEV_LOCAL
 ```
 
@@ -153,11 +171,11 @@ rez-env houdini==20.5.278 htoa==6.3.3.0 studio_pipeline==1.2.0 \
 ### 3. Farm Node: Restore Context & Execute Render
 
 ```bash
-# Restore Linux-specific variants in sub-second time via -i (input)
+# Restore the Linux-specific context via -i (input)
 rez-env -i /mnt/x/jobs/1024/linux_env.rxt -- hython /mnt/x/jobs/1024/render_script.py
 ```
 
-(The reverse direction works identically: if a job is submitted from a **Linux workstation** with `/mnt/x/projects/...`, the farm adapter maps paths back to `X:/projects/...` and resolves `windows_env.rxt` on Windows before execution.)
+(The reverse direction works identically: if a job is submitted from a **Linux workstation** with `/mnt/x/projects/...`, the farm adapter maps paths back to the UNC path `//nas/share/projects/...` and resolves `windows_env.rxt` on Windows before execution. Do not map to `X:/projects/...`: Windows service accounts may not see a user's mapped drives (see [01 Section 2](01-central-server-and-global-config.md)). Confirm under the actual Worker identity that the scene and its dependent assets open.)
 
 ### 4. Inspect Context Contents
 To debug exact resolved versions and environment changes stored in an `.rxt` file:
@@ -175,5 +193,5 @@ rez-context /mnt/x/jobs/1024/linux_env.rxt
 | `Target application install directory not found` | Host lacks the DCC at the official default path | Inspect `C:\Program Files` or `/opt`, `/usr/autodesk`, `/usr/local` on the host and confirm the exact installed version. |
 | `Memcached connection timed out` | Network unreachable or port `11211` blocked by firewall | Test `Test-NetConnection 192.168.0.221 -Port 11211` on Windows or `nc -zv 192.168.0.221 11211` on Linux; Rez fails over cleanly to filesystem resolution. |
 | `Target farm host loads wrong-OS binaries (e.g. Linux loads Windows DLL or vice versa)` | A `.rxt` resolved on one OS was handed directly to a farm node on another OS | `.rxt` stores OS-specific variant handles and cannot cross platforms. Always re-resolve `.rxt` on the target platform. |
-| `rez-env` aborts with `PermissionError: ... .sys` | Cache directory exists, but the account running `rez-env` lacks write permission (Rez needs to create `.sys/`) | Windows: re-run `setup_client.ps1 -FarmNode -WorkerAccount <Worker identity>` to re-ACL `C:\rez-cache`. Linux: verify `/var/cache/rez` ownership matches the job execution account; if jobs run under a different account than the systemd unit, replace `CacheDirectory=` with `systemd-tmpfiles` (02 Section 2). Use `rez-env --no-pkg-cache` as a temporary emergency bypass. |
+| `rez-env` aborts with `PermissionError: ... .sys` | Cache directory exists, but the account running `rez-env` lacks write permission (Rez needs to create `.sys/`) | Windows: re-run `setup_client.ps1 -FarmNode -WorkerAccount <Worker identity>` to re-ACL `C:\rez-cache` (on run-as-submitter hosts, then re-apply the per-account ACLs in 02 Section 2). Linux: verify `/var/cache/rez` ownership matches the job execution account; if jobs run under a different account than the systemd unit, replace `CacheDirectory=` with `systemd-tmpfiles` (02 Section 2). Use `rez-env --no-pkg-cache` as a temporary emergency bypass. |
 | `Local Cache does not copy payloads` | 1. Tested on a workstation (caching is disabled by design: `cache_packages_path = None`)<br>2. `STUDIO_FARM_NODE=1` not present in the Worker process environment<br>3. Package lacks `cachable = True`<br>4. Async copy still in progress | 1. Test caching only on farm nodes; never set `STUDIO_FARM_NODE=1` on workstations.<br>2. Run `rez-config cache_packages_path` inside the Worker environment (expect `C:/rez-cache` or `/var/cache/rez`); if `None`, restart the Deadline Worker service on Windows or run `systemctl daemon-reload` and restart the unit on Linux.<br>3. Verify `cachable = True` in `package.py` (`relocatable = True` ensures relocated payloads work, though it does not trigger caching; Wrappers must not be cached).<br>4. Re-resolve with `rez-env ... --pkg-cache-mode sync` or inspect logs via `rez-pkg-cache --logs`. |

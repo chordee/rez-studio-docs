@@ -411,10 +411,30 @@ If jobs execute as individual submitters ("run as submitter"), give each account
 1. **Pre-create per-account directories** owned by, and writable only by, that account (plus `SYSTEM`/`root` and administrators): `/var/cache/rez/<user>` and `/var/cache/farm-prefs/<user>/{maya,nuke,nuke/temp}` on Linux (one `systemd-tmpfiles` line per directory and account), or `C:\rez-cache\<user>` and `C:\farm-prefs\<user>\{maya,nuke,nuke\temp}` on Windows.
 2. **Append the account name** to `cache_packages_path` in [01](01-central-server-and-global-config.md) and to `prefs_root` in [04](04-houdini-wrapper-package.md), [05](05-maya-wrapper-package.md), and [06](06-nuke-wrapper-package.md), for example:
    ```python
-   import getpass
-   prefs_root = f"{prefs_root}/{getpass.getuser()}"
+   import os, sys
+   if sys.platform == "win32":
+       job_user = os.getlogin()  # GetUserNameW: account of the current process token
+   else:
+       import pwd
+       job_user = pwd.getpwuid(os.geteuid()).pw_name
+   prefs_root = f"{prefs_root}/{job_user}"
    ```
-   `getpass.getuser()` returns the first of `LOGNAME`, `USER`, `LNAME`, and `USERNAME` that is set, so confirm the dispatcher sets these to the submitting account.
+   Derive the name from the identity of the process running Rez, not from environment variables such as `USER`/`USERNAME` (which `getpass.getuser()` reads first). This isolates accounts only when the dispatcher launches `rez-env` itself as the submitting account. A service process that passes a submitter's environment through `ResolvedContext.execute_command(parent_environ=...)` still runs as the service account, so every job would resolve the same directories.
+3. **Re-apply per-account ACLs after every Windows `-FarmNode` run**: `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, which recursively replaces per-account ACLs with the single-Worker layout. This includes the upgrade cutover in [00](00-rez-installation-and-rollout.md) and the permission repair in [07](07-environment-resolution-and-farm-verification.md). Afterward, run an elevated step such as the following (not yet verified on live hosts):
+   ```powershell
+   # <- EDIT THIS: list every account that executes farm jobs
+   foreach ($account in @("STUDIO\alice", "STUDIO\bob")) {
+       $name = $account.Split("\")[-1]
+       foreach ($sub in @("rez-cache\$name", "farm-prefs\$name\maya", "farm-prefs\$name\nuke\temp")) {
+           New-Item -ItemType Directory -Force -Path "C:\$sub" | Out-Null
+       }
+       foreach ($dir in @("C:\rez-cache\$name", "C:\farm-prefs\$name")) {
+           & icacls $dir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "${account}:(OI)(CI)M" | Out-Null
+           if ($LASTEXITCODE -ne 0) { throw "Error: Failed to apply ACLs on $dir (icacls exit code: $LASTEXITCODE)" }
+       }
+   }
+   ```
+   Verify with two accounts that each can read and write only its own directories. Linux `systemd-tmpfiles` `d` lines do not reset existing per-account ownership recursively.
 
 > [!WARNING]
 > **The cache directory must already exist and be writable by the Worker**

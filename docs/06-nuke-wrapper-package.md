@@ -38,7 +38,7 @@ X:/rez-system/packages/nuke/ (Linux: /mnt/x/rez-system/packages/nuke/)
 
 ### 2. Shim Script Contents
 
-Shims on both platforms avoid hardcoding the executable name and instead read `NUKE_EXE` exported by `package.py` (e.g., `Nuke15.1.exe` or `Nuke15.1`). When `STUDIO_NUKE_FARM_HOME` is non-empty, the shim overrides `HOME` strictly inside the launched Nuke process scope; workstations clear any inherited `STUDIO_NUKE_FARM_HOME` so farm paths are never picked up accidentally. Shims on both platforms also unset `NUKE_TEMP_DIR` when it is empty, so Nuke never receives an empty temp path (unlike `cmd` and Windows PowerShell 5.1, PowerShell 7+ and `rex.Python` preserve empty-string environment variables). Per [Foundry documentation](https://support.foundry.com/hc/en-us/articles/207271649-Q100048-Locating-the-default-nuke-directory), when `HOME` is unset on Windows, Nuke locates `.nuke` using `HOMEDRIVE` and `HOMEPATH`. All versions share the exact same `bin/` files and can be copied verbatim when adding new versions.
+Shims on both platforms avoid hardcoding the executable name and instead read `NUKE_EXE` exported by `package.py` (e.g., `Nuke15.1.exe` or `Nuke15.1`). When `STUDIO_NUKE_FARM_HOME` is non-empty, the shim overrides `HOME` strictly inside the launched Nuke process scope; workstations clear any inherited `STUDIO_NUKE_FARM_HOME` so farm paths are never picked up accidentally. Shims on both platforms also unset `NUKE_TEMP_DIR` when it is empty, so Nuke never receives an empty temp path (unlike `cmd` and Windows PowerShell 5.1, PowerShell 7.5+ and `rex.Python` preserve empty-string environment variables). Per [Foundry documentation](https://support.foundry.com/hc/en-us/articles/207271649-Q100048-Locating-the-default-nuke-directory), when `HOME` is unset on Windows, Nuke locates `.nuke` using `HOMEDRIVE` and `HOMEPATH`. All versions share the exact same `bin/` files and can be copied verbatim when adding new versions.
 
 #### Windows (`bin/windows/*.cmd`)
 
@@ -211,7 +211,7 @@ def commands():
    > **Shims and farm isolation await real Windows/Linux verification**
    >
    > Both the dual-platform shims and farm preference isolation have not yet been tested end-to-end on live machines. Before production rollout, test `15.1.1` and `17.1.1` on:
-   > - Windows: invoke `nuke`, `nukex`, and `nukestudio` from `cmd`, PowerShell, and non-interactive Deadline batch runs to verify argument forwarding (`-t`, `-x -F 1-100`), `setlocal`-scoped `HOME` isolation, and that an empty `NUKE_TEMP_DIR` (e.g., under PowerShell 7+) is absent from the launched Nuke process.
+   > - Windows: invoke `nuke`, `nukex`, and `nukestudio` from `cmd`, PowerShell, and non-interactive Deadline batch runs to verify argument forwarding (`-t`, `-x -F 1-100`), `setlocal`-scoped `HOME` isolation, and that an empty `NUKE_TEMP_DIR` (e.g., under PowerShell 7.5+) is absent from the launched Nuke process.
    > - Linux: verify the NAS mount allows execution (not `noexec`), `bin/linux/*` files have LF endings and `+x` bits, both bash and non-bash `subprocess` invocations succeed, and an empty `NUKE_TEMP_DIR` is absent from the launched Nuke process.
 
 2. **Nuke CLI `-c` flag pitfall**:

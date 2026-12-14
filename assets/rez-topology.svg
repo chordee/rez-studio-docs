@@ -182,7 +182,7 @@
       <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
       <text x="12" y="20" class="sub-title" fill="#fb7185">[High-Speed] Local Package Cache</text>
       <text x="12" y="38" class="code-text">Win: C:\rez-cache  |  Linux: /var/cache/rez</text>
-      <text x="12" y="54" class="comment-text">Caches cachable payloads (Worker account write-only)</text>
+      <text x="12" y="54" class="comment-text">Caches cachable payloads (writable only by Worker)</text>
     </g>
 
     <!-- Block 3: Farm Prefs -->
