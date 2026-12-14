@@ -406,7 +406,15 @@ The fixed-path examples below apply when **each farm host executes all jobs unde
   sudo systemd-tmpfiles --create /etc/tmpfiles.d/studio-farm.conf
   ```
 
-If jobs execute as individual submitters ("run as submitter"), pre-create separate per-account cache and preference directories and adjust `cache_packages_path` in [01](01-central-server-and-global-config.md) and `prefs_root` in 04–06 so each user writes only to their own directory. Using a shared group-writable directory allows users to tamper with cached plugins, `Maya.env`, or `.nuke` startup scripts, and newly created subdirectories are not guaranteed to inherit group write access.
+If jobs execute as individual submitters ("run as submitter"), give each account its own cache and preference directories. Using a shared group-writable directory allows users to tamper with cached plugins, `Maya.env`, or `.nuke` startup scripts, and newly created subdirectories are not guaranteed to inherit group write access. This repository does not ship a per-account variant; adapt the fixed-path examples as follows:
+
+1. **Pre-create per-account directories** owned by, and writable only by, that account (plus `SYSTEM`/`root` and administrators): `/var/cache/rez/<user>` and `/var/cache/farm-prefs/<user>/{maya,nuke,nuke/temp}` on Linux (one `systemd-tmpfiles` line per directory and account), or `C:\rez-cache\<user>` and `C:\farm-prefs\<user>\{maya,nuke,nuke\temp}` on Windows.
+2. **Append the account name** to `cache_packages_path` in [01](01-central-server-and-global-config.md) and to `prefs_root` in [04](04-houdini-wrapper-package.md), [05](05-maya-wrapper-package.md), and [06](06-nuke-wrapper-package.md), for example:
+   ```python
+   import getpass
+   prefs_root = f"{prefs_root}/{getpass.getuser()}"
+   ```
+   `getpass.getuser()` returns the first of `LOGNAME`, `USER`, `LNAME`, and `USERNAME` that is set, so confirm the dispatcher sets these to the submitting account.
 
 > [!WARNING]
 > **The cache directory must already exist and be writable by the Worker**
