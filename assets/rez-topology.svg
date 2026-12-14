@@ -41,7 +41,7 @@
   <text x="30" y="38" class="title">Rez 工作室拓撲與資料流架構圖</text>
   <rect x="756" y="18" width="94" height="24" rx="12" fill="#0c4a6e" stroke="#38bdf8" stroke-width="1" />
   <text x="803" y="34" text-anchor="middle" class="badge-text" fill="#7dd3fc">Rez 3.5.0</text>
-  <text x="30" y="58" class="subtitle">Windows 工作站 + Win/Linux 混成農場 + DCC Wrapper + Payload (HtoA, Maya-USD) + Memcached</text>
+  <text x="30" y="58" class="subtitle">Win/Linux 工作站 + Win/Linux 混成農場 + DCC Wrapper + Payload (HtoA, Maya-USD) + Memcached</text>
 
   <!-- ==================== 1. 左上：中央共享儲存 (NAS) ==================== -->
   <g transform="translate(30, 82)">
@@ -110,21 +110,21 @@
   <rect x="344" y="309" width="236" height="22" rx="4" fill="#0f172a" stroke="#075985" />
   <text x="462" y="324" text-anchor="middle" class="arrow-label">雙向查詢／寫入快取（未命中才讀 NAS）</text>
 
-  <!-- ==================== 3. 左下：WINDOWS 藝術家工作站 ==================== -->
+  <!-- ==================== 3. 左下：WINDOWS / LINUX 藝術家工作站 ==================== -->
   <g transform="translate(30, 356)">
     <rect width="396" height="420" rx="12" fill="url(#bg-card)" stroke="#10b981" stroke-width="1.5" />
     <rect x="14" y="13" width="6" height="16" rx="2" fill="#34d399" />
-    <text x="28" y="26" class="section-title" fill="#a7f3d0">Windows 藝術家工作站</text>
+    <text x="28" y="26" class="section-title" fill="#a7f3d0">Windows / Linux 藝術家工作站</text>
 
     <rect x="14" y="42" width="368" height="24" rx="4" fill="#064e3b" stroke="#059669" />
-    <text x="24" y="58" class="badge-text" fill="#6ee7b7">C:\rez-client（本機共用，一般帳號唯讀）</text>
+    <text x="24" y="58" class="badge-text" fill="#6ee7b7">Win: C:\rez-client | Linux: /opt/rez-client（唯讀）</text>
 
     <!-- 區塊 1: 情境 A -->
     <g transform="translate(14, 76)">
       <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
       <text x="12" y="20" class="sub-title" fill="#38bdf8">【情境 A】venv/（Rez 執行核心）</text>
       <text x="12" y="38" class="comment-text">install.py 隔離 CLI：rez-env、rez-build、rez-config 等</text>
-      <text x="12" y="54" class="code-text">Machine PATH: C:\rez-client\venv\Scripts\rez</text>
+      <text x="12" y="54" class="code-text">Win: venv\Scripts\rez  |  Linux: venv/bin/rez</text>
     </g>
 
     <!-- 區塊 2: 情境 B -->
@@ -132,15 +132,15 @@
       <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
       <text x="12" y="20" class="sub-title" fill="#fbbf24">【情境 B】個人 packages/（TD 限定）</text>
       <text x="12" y="38" class="comment-text">僅 STUDIO_REZ_DEV=1 的 TD 帳號加入搜尋路徑</text>
-      <text x="12" y="54" class="code-text">%USERPROFILE%\rez-client\packages</text>
+      <text x="12" y="54" class="code-text">~/rez-client/packages（Win: %USERPROFILE%\...）</text>
     </g>
 
     <!-- 區塊 3: 預設 DCC -->
     <g transform="translate(14, 220)">
       <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
       <text x="12" y="20" class="sub-title" fill="#f8fafc">本機 DCC 預設安裝路徑</text>
-      <text x="12" y="38" class="code-text">C:\Program Files\Side Effects Software\Houdini ...</text>
-      <text x="12" y="54" class="code-text">C:\Program Files\Autodesk\Maya... / Nuke...</text>
+      <text x="12" y="38" class="code-text">Win: C:\Program Files\Side Effects / Autodesk / Nuke</text>
+      <text x="12" y="54" class="code-text">Linux: /opt/hfs..., /usr/autodesk, /usr/local/Nuke...</text>
     </g>
 
     <!-- 區塊 4: 工作站安全策略 -->

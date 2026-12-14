@@ -1,6 +1,6 @@
 # Rez 工作室導入架構與模擬規劃總覽
 
-本文檔為工作室在混合作業系統（Windows 藝術家工作站 + Windows/Linux 混成算圖農場）環境下，導入 Rez 套件管理與環境解析系統的頂層藍圖。
+本文檔為工作室在混合作業系統（Windows／Linux 藝術家工作站 + Windows／Linux 混成算圖農場）環境下，導入 Rez 套件管理與環境解析系統的頂層藍圖。
 
 部署基準為 **Rez 3.5.0**。Windows／Python 3.11 的驗證結果與尚未涵蓋的項目見 [07 驗證紀錄](docs/07-環境解析與農場驗證模擬.md)；升級及離線安裝前提見 [00 安裝說明](docs/00-Rez安裝與導入順序.md)。
 
@@ -44,7 +44,7 @@ Houdini、Maya 與 Nuke 等大型商業軟體若直接整包放入中央 NAS，�
 
 0. [00-Rez安裝與導入順序](docs/00-Rez安裝與導入順序.md)：官方 Rez 安裝來源與版本鎖定、`install.py`／pip／`-p` 比較、從零開始的導入順序與 Linux 安裝腳本。
 1. [01-中央伺服器與全域配置](docs/01-中央伺服器與全域配置.md)：中央儲存規劃、基礎環境綁定（`rez-bind`）、Memcached 配置與生產級 `rezconfig.py` 設定檔。
-2. [02-客戶端與算圖農場部署](docs/02-客戶端與算圖農場部署.md)：工作站情境 A/B 部署、環境變數與農場 `.rxt` 派送流程。
+2. [02-客戶端與算圖農場部署](docs/02-客戶端與算圖農場部署.md)：Windows／Linux 工作站情境 A/B 部署、環境變數與跨平台農場 `.rxt` 派送流程。
 3. [03-DCC-Wrapper-規範與預設路徑](docs/03-DCC-Wrapper-規範與預設路徑.md)：商業軟體 Wrapper 機制、預設路徑對照矩陣與撰寫金律。
 4. [04-Houdini-Wrapper-套件實作](docs/04-Houdini-Wrapper-套件實作.md)：Houdini 跨平台 Wrapper `package.py` 完整程式碼與環境變數設定。
 5. [05-Maya-Wrapper-套件實作](docs/05-Maya-Wrapper-套件實作.md)：Maya 跨平台 Wrapper `package.py` 完整程式碼與啟動設定。

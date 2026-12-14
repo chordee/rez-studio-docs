@@ -170,9 +170,9 @@ def commands():
 > 若測試或生產腳本在 `initialize()` **之前**就嘗試 `import pxr` 或 `import mayaUsd`，在 Windows 下 Python 尚未獲得由 `.mod` 注入的 DLL 尋址路徑，將直接噴出 `ImportError: DLL load failed`。因此腳本中必須嚴格遵守「先初始化 Standalone，後引用外掛模組」的調用順序。
 
 ### 1. 驗證 Module 註冊路徑（嚴格確認非本機絕對路徑）
-透過 `mayapy` 執行 `cmds.getModulePath(moduleName='MayaUSD')`，確認回傳的路徑為中央 NAS（`X:/...`）或本機快取目錄（`C:/rez-cache/...`），而非原始安裝的 `C:/Program Files/...` 絕對路徑：
+透過 `mayapy` 執行 `cmds.getModulePath(moduleName='MayaUSD')`，確認回傳的路徑為中央 NAS（Windows：`X:/...`／Linux：`/mnt/x/...`）或本機快取目錄（`C:/rez-cache/...`／`/var/cache/rez/...`），而非原始本機安裝的 `C:/Program Files/...` 或 `/usr/autodesk/...` 絕對路徑：
 
-```powershell
+```bash
 rez-env maya==2024 maya_usd==0.28.0 -- mayapy -c "
 import maya.standalone
 maya.standalone.initialize()
@@ -180,7 +180,7 @@ import maya.cmds as cmds
 
 mod_path = cmds.getModulePath(moduleName='MayaUSD')
 print('MayaUSD Module Path:', mod_path)
-assert 'Program Files' not in mod_path, '錯誤：模組路徑依然指向本機安裝目錄而非 Rez 套件庫！'
+assert 'Program Files' not in mod_path and '/usr/autodesk' not in mod_path, '錯誤：模組路徑依然指向本機安裝目錄而非 Rez 套件庫！'
 print('模組相對路徑重定位驗證成功！')
 "
 ```
@@ -189,7 +189,7 @@ print('模組相對路徑重定位驗證成功！')
 
 在驗證 Maya-USD 外掛時，若直接建立 `mayaUsdProxyShape`，Maya 會預設建立一個 `transform1` 作為父節點。因此在測試腳本中，**必須明確建立 Transform 父節點**，以驗證 UFE 與 Stage 正確繫結：
 
-```powershell
+```bash
 rez-env maya==2024 maya_usd==0.28.0 -- mayapy -c "
 import maya.standalone
 maya.standalone.initialize()
@@ -213,6 +213,7 @@ print('UFE Stage 取得正常:', stage)
 
 預期輸出：
 ```text
+# Windows 預期路徑（Linux 對應為 /mnt/x/rez-system/packages/maya_usd/0.28.0/platform-linux/maya==2024/mayausd/MayaUSD/plugin/adsk）
 MayaUSD Module Path: X:/rez-system/packages/maya_usd/0.28.0/platform-windows/maya==2024/mayausd/MayaUSD/plugin/adsk
 模組相對路徑重定位驗證成功！
 Maya-USD 外掛載入成功！版本: 0.28.0

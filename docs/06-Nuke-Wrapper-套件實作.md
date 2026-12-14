@@ -1,6 +1,6 @@
 # Nuke Wrapper 套件跨平台實作指南
 
-本文檔提供 Foundry Nuke 在混合作業系統下的標準 Wrapper `package.py` 實作程式碼，支援 Windows 藝術家工作站與 Linux/Windows 算圖農場節點，採用 Windows／Linux 雙平台實體 Shim 取代 alias，並包含農場級的 `~/.nuke` 與暫存目錄隔離機制（Shim 與農場隔離行為尚待 Windows／Linux 實機驗證）。
+本文檔提供 Foundry Nuke 在混合作業系統下的標準 Wrapper `package.py` 實作程式碼，支援 Windows／Linux 藝術家工作站與算圖農場節點，採用 Windows／Linux 雙平台實體 Shim 取代 alias，並包含農場級的 `~/.nuke` 與暫存目錄隔離機制（Shim 與農場隔離行為尚待 Windows／Linux 實機驗證）。
 
 ---
 
@@ -225,28 +225,28 @@ def commands():
 建立一個快速測試腳本並執行：
 
 ```powershell
-# 建立測試腳本
+# Windows（透過 rez-env 呼叫 bin/windows/nuke.cmd shim）
 # PowerShell 5.1 的 Set-Content 預設以系統 ANSI code page 寫檔（繁中為 cp950），Python 3 讀取原始碼時會 SyntaxError，因此明確指定 UTF-8
 Set-Content -Path "$env:TEMP\test_nuke.py" -Encoding UTF8 -Value "import nuke; print('Nuke 核心載入成功！版本:', nuke.NUKE_VERSION_STRING)"
 
-# 透過 rez-env 呼叫 Nuke Terminal 模式執行 (使用 nuke.cmd shim)
 rez-env nuke==15.1.1 -- nuke -t "$env:TEMP\test_nuke.py"
-```
-
-預期輸出：
-```text
-Nuke 核心載入成功！版本: 15.1v1
-```
-
-第二個版本使用相同測試腳本驗證：
-
-```powershell
 rez-env nuke==17.1.1 -- nuke -t "$env:TEMP\test_nuke.py"
 ```
 
-預期輸出：
+```bash
+# Linux（透過 rez-env 呼叫 bin/linux/nuke shim）
+cat <<'EOF' > /tmp/test_nuke.py
+import nuke
+print("Nuke 核心載入成功！版本:", nuke.NUKE_VERSION_STRING)
+EOF
 
+rez-env nuke==15.1.1 -- nuke -t /tmp/test_nuke.py
+rez-env nuke==17.1.1 -- nuke -t /tmp/test_nuke.py
+```
+
+預期輸出（15.1.1 與 17.1.1 依序為）：
 ```text
+Nuke 核心載入成功！版本: 15.1v1
 Nuke 核心載入成功！版本: 17.1v1
 ```
 

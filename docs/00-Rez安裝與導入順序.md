@@ -25,7 +25,7 @@
   雜湊應寫在受版本控管的腳本內，不要與 zip 一起放在 NAS 上，否則檔案被替換時雜湊也可能一併被替換。若上游資產遭替換，雜湊驗證會安全中止。
 * **離線部署前提**：NAS 上的 zip 只提供 Rez 原始碼。`install.py` 仍會執行 `pip install .`，建置隔離環境可能需要下載 setuptools 等建置相依套件。完全離線時，需先為目標 Python／平台準備經測試的 wheelhouse，並在執行部署腳本前設定 `PIP_NO_INDEX=1` 與 `PIP_FIND_LINKS` 指向該目錄；僅複製 Rez zip 不足以保證離線安裝成功。
 * **升級前驗證**：保留舊安裝及 Machine／服務環境設定備份。Windows 先使用已核對雜湊的原始碼，以已確認完整路徑的 Python 單獨執行 `install.py C:\rez-client-3.5.0\venv`；此步驟不執行 `setup_client.ps1`。Linux 可用本篇腳本並指定 `INSTALL_DIR=/opt/rez-client/3.5.0`。以新 CLI 的完整路徑驗證設定載入、套件解析、既有 `.rxt` 與 DCC 啟動。**不要搬移已建立的 venv**，其啟動器含安裝時的絕對路徑。
-* **切換版本**：Windows 驗證完成後，再執行 02 的 `setup_client.ps1 -ClientDir C:\rez-client-3.5.0`，並帶上原有的 `-RezRoot` 及農場參數；它會略過已完成的同版本安裝，立即寫入 Machine 環境變數並將新 CLI 路徑置前。Linux 則修改 `/etc/profile.d/rez.sh` 與 systemd override。Windows 使用者登出再登入，農場服務重啟後，以實際 Worker 帳號驗證。
+* **切換版本**：Windows 驗證完成後，再執行 02 的 `setup_client.ps1 -ClientDir C:\rez-client-3.5.0`，並帶上原有的 `-RezRoot` 及農場參數；它會略過已完成的同版本安裝，立即寫入 Machine 環境變數並將新 CLI 路徑置前。Linux 則依機台角色修改 `/etc/profile.d/rez.sh`、`/etc/environment.d/rez.conf`（Linux 桌面工作站）與 systemd override（農場服務）。Windows 使用者登出再登入，Linux 工作站重新登入，農場服務重啟後，以實際帳號驗證。
 * **回復版本**：切回備份中的 CLI 路徑與設定。若以 Windows 部署腳本切回舊安裝，須使用鎖定該舊版本及對應雜湊、且包含 02 最新 PATH 置前邏輯的腳本，再指定舊的 `-ClientDir` 及原有部署參數；3.5.0 腳本會拒絕 3.4.0 安裝，而未修正的舊腳本不會將已存在的舊路徑移到最前。完成後重新登入／重啟服務，再確認 `rez --version` 與設定載入。
 
 ---
@@ -70,14 +70,16 @@
 
 ---
 
-## 四、Linux 安裝（農場節點與 Linux TD 機台）
+## 四、Linux 安裝（工作站、TD 機台與農場節點）
 
 Windows 工作站與 Windows 農場節點請使用 [02](02-客戶端與算圖農場部署.md) 的 `setup_client.ps1`。Linux 端使用以下腳本，需以 root 或具有安裝目錄寫入權限的帳號執行：
 
 ```bash
 #!/usr/bin/env bash
-# setup_rez_linux.sh - Linux 農場節點／TD 機台 Rez 部署腳本（需 root 或安裝目錄寫入權限）
+# setup_rez_linux.sh - Linux 工作站／TD 機台／農場節點 Rez 部署腳本（需 root 或安裝目錄寫入權限）
 set -euo pipefail
+# 確保 /opt/rez-client 目錄與安裝檔案對一般 Linux 美術帳號與 Worker 可讀可執行（避免 root 預設較嚴 umask 如 0027 造成權限不足）
+umask 022
 
 REZ_VERSION="3.5.0"
 # 官方 Release Asset 3.5.0.zip 的 SHA-256（取得方式見本篇第一節）
@@ -146,13 +148,19 @@ sudo env REZ_ARCHIVE_SHA256='<貼上已記錄的 SHA-256>' ./setup_rez_linux.sh
 
 ### 環境變數設定
 
-* **互動式 shell**（TD 登入 Linux 機台操作）：寫入 `/etc/profile.d/rez.sh`：
+* **互動式登入 shell**（Linux 工作站終端機、SSH、TD 操作）：寫入 `/etc/profile.d/rez.sh`（一般工作站與 TD 機台**不可**設定 `STUDIO_FARM_NODE`）：
   ```bash
   export PATH="/opt/rez-client/venv/bin/rez:$PATH"
   export REZ_CONFIG_FILE="/mnt/x/rez-system/config/rezconfig.py"
   export STUDIO_REZ_ROOT="/mnt/x/rez-system"
   ```
-* **Deadline 等 systemd 服務**：systemd 不會讀取 `/etc/profile.d/`，必須在 unit override 中設定，包含 `PATH`，詳見 [02 第二節](02-客戶端與算圖農場部署.md)。
+* **Linux 圖形桌面工作站**（GNOME／KDE 等從圖形 Launcher 啟動 DCC，未經過 login shell 時可能不讀取 `/etc/profile.d/`）：寫入 `/etc/environment.d/rez.conf`（需重新登入工作階段生效，可與 `/etc/profile.d/rez.sh` 並存）：
+  ```ini
+  PATH=/opt/rez-client/venv/bin/rez:${PATH}
+  REZ_CONFIG_FILE=/mnt/x/rez-system/config/rezconfig.py
+  STUDIO_REZ_ROOT=/mnt/x/rez-system
+  ```
+* **Deadline 等 systemd 系統服務（農場節點）**：systemd 系統 unit 不會讀取 `/etc/profile.d/` 或 `/etc/environment.d/`，必須在 unit override 中設定，包含 `PATH`、`STUDIO_FARM_NODE=1` 與 `REZ_DISABLE_HOME_CONFIG=1`，詳見 [02 第二節](02-客戶端與算圖農場部署.md)。
 
 ---
 

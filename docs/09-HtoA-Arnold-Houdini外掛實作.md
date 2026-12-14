@@ -1,6 +1,6 @@
 # HtoA (Arnold for Houdini) 外掛套件實作指南
 
-本文檔示範將 **Arnold for Houdini (HtoA)** 渲染器打包為 Rez 自包含實體負載（Payload）套件的標準流程。本套件支援 Windows 工作站與 Linux 農場節點，並結合 Local Package Cache 機制。
+本文檔示範將 **Arnold for Houdini (HtoA)** 渲染器打包為 Rez 自包含實體負載（Payload）套件的標準流程。本套件支援 Windows／Linux 工作站與算圖農場節點，並結合 Local Package Cache 機制。
 
 ---
 

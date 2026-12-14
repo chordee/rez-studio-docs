@@ -10,7 +10,7 @@
 | :--- | :--- | :--- |
 | **典型代表** | Houdini、Maya、Nuke 軟體本體 | Arnold (HtoA / MtoA)、Maya-USD、自製 C++ 外掛 |
 | **檔案大小** | 僅數 KB（只有一個 `package.py`） | 幾百 MB 至數 GB（包含大量編譯好的二進位檔、外掛、腳本） |
-| **實體檔案位置** | 各工作站與農場節點本機（`C:\Program Files` 等） | **直接存放在中央 NAS 套件庫**（`X:\rez-system\packages\...`） |
+| **實體檔案位置** | 各工作站與農場節點本機（`C:\Program Files`、`/opt` 等） | **直接存放在中央 NAS 套件庫**（`X:\rez-system\packages\...`；Linux：`/mnt/x/rez-system/packages/...`） |
 | **快取支援** | `cachable = False`（不複製） | 可宣告 `cachable = True` 與 `relocatable = True` |
 | **尋址機制** | 在 `commands()` 依作業系統尋找本機預設安裝路徑 | 直接使用 `{root}`，指向當前 Variant 所在的網路儲存目錄 |
 
@@ -65,7 +65,7 @@ X:/rez-system/packages/htoa/6.3.3.0/ (Linux: /mnt/x/rez-system/packages/htoa/6.3
 │           └── python/
 │
 └── platform-linux/
-    └── houdini==20.5.278/                       # 需存放對齊農場 ABI 之 build（以 hou.applicationPlatformInfo() 實查為準）
+    └── houdini==20.5.278/                       # 需存放對齊 Linux 機台 ABI 之 build（以 hou.applicationPlatformInfo() 實查為準）
         ├── config/
         ├── dso/                                # htoa.so
         ├── otls/

@@ -1,6 +1,6 @@
 # Houdini Wrapper 套件跨平台實作指南
 
-本文檔提供 SideFX Houdini 在混合作業系統下的標準 Wrapper `package.py` 實作程式碼，支援 Windows 藝術家工作站與 Linux/Windows 算圖農場節點，並包含農場級的真實環境隔離機制。
+本文檔提供 SideFX Houdini 在混合作業系統下的標準 Wrapper `package.py` 實作程式碼，支援 Windows／Linux 藝術家工作站與算圖農場節點，並包含農場級的真實環境隔離機制。
 
 ---
 
@@ -115,7 +115,7 @@ def commands():
 ## 四、驗證測試指令
 
 ### 1. 終端機無介面驗證（Hython 測試）
-在 Windows 工作站或 Linux 農場節點執行：
+在 Windows 或 Linux 工作站／農場節點執行：
 
 ```bash
 rez-env houdini==20.5.278 -- hython -c "import hou; print('Houdini Version:', hou.applicationVersionString())"
