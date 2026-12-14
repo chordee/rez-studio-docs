@@ -165,9 +165,10 @@ def commands():
     # Nuke 從 HOME 下讀取 .nuke/。Windows 未設定 HOME 時使用 HOMEDRIVE 與 HOMEPATH。
     # 為避免在 Rez 環境中全域覆寫 HOME 影響同環境內其他工具（SSH、Git、Rez 等），
     # 此處只匯出 STUDIO_NUKE_FARM_HOME，由實體 Shim 在啟動 Nuke 前局部覆寫 HOME。
+    prefs_root = "/var/cache/farm-prefs" if system.platform == "linux" else "C:/farm-prefs"
+    nuke_farm_home = f"{prefs_root}/nuke"
+    nuke_farm_temp = f"{nuke_farm_home}/temp"
     if defined("STUDIO_FARM_NODE") and getenv("STUDIO_FARM_NODE") == "1":
-        prefs_root = "/var/cache/farm-prefs" if system.platform == "linux" else "C:/farm-prefs"
-        nuke_farm_home = f"{prefs_root}/nuke"
         if not os.path.isdir(nuke_farm_home):
             stop(
                 f"[Rez Wrapper] 找不到 Nuke 農場偏好目錄！\n"
@@ -175,9 +176,14 @@ def commands():
                 f"請確認部署已預先建立並授權 Worker 寫入（見 02 第二節）。"
             )
         env.STUDIO_NUKE_FARM_HOME = nuke_farm_home
-        env.NUKE_TEMP_DIR = f"{nuke_farm_home}/temp"
-    elif defined("STUDIO_NUKE_FARM_HOME"):
-        unsetenv("STUDIO_NUKE_FARM_HOME")
+        env.NUKE_TEMP_DIR = nuke_farm_temp
+    else:
+        if defined("STUDIO_NUKE_FARM_HOME"):
+            env.STUDIO_NUKE_FARM_HOME = ""
+        if defined("NUKE_TEMP_DIR"):
+            inherited_temp = os.path.normpath(getenv("NUKE_TEMP_DIR"))
+            if os.path.normcase(inherited_temp) == os.path.normcase(nuke_farm_temp):
+                env.NUKE_TEMP_DIR = ""
 ```
 
 `17.1.1/package.py` 使用相同內容，只需將 `version` 改為 `"17.1.1"`。通用轉換邏輯會將 Rez 版本組成 Foundry 發行號 `17.1v1`，並匯出 `NUKE_EXE=Nuke17.1.exe`／`Nuke17.1` 供 Shim 使用，`bin/windows/` 與 `bin/linux/` 內的 Shim 無須修改。
@@ -204,6 +210,7 @@ def commands():
 3. **無須手動設定 `LD_LIBRARY_PATH`**：
    Nuke 原廠二進位自帶完整的 RPATH 尋址機制，避免手動 prepend `LD_LIBRARY_PATH` 造成與外部工具的動態函式庫衝突。
 4. **條件式農場隔離：`STUDIO_NUKE_FARM_HOME` 與 `NUKE_TEMP_DIR`**：
+   - **切回工作站**：Rez 3.5.0 的 Python API 在沿用父環境副本時，`unsetenv()` 可能留下原值。Wrapper 改用空字串覆寫繼承的農場 HOME 標記，讓 Shim 保留工作站的 `HOME`。`NUKE_TEMP_DIR` 只有在正規化後與該平台的農場暫存路徑相符時才清空，其他自訂路徑會保留。
    - **為何不在農場常駐使用 `--safe`**：`--safe` 雖會略過 `~/.nuke`，但也會一併停用 `NUKE_PATH` 與第三方 OFX 外掛，會讓依賴工作室或專案工具的算圖失效，只適合排錯時手動使用。
    - **為何不直接在 `commands()` 全域覆寫 `HOME`**：在同一個 `rez-env` 中若同時執行其他工具（例如 Git、SSH 或呼叫 Rez 本身），全域修改 `HOME` 會波及這些程式。改由 `package.py` 匯出 `STUDIO_NUKE_FARM_HOME` 並由 Shim 在啟動 Nuke 前才局部改寫 `HOME`，即可將影響收斂在 Nuke 行程內（暫存目錄則透過 `NUKE_TEMP_DIR` 導向部署時預建的 `farm-prefs/nuke/temp`，見 02 第二節）。
    - **直接呼叫原生執行檔的限制**：若算圖外掛直接指定呼叫 `Nuke15.1`／`Nuke15.1.exe` 而繞過 `nuke` shim，`HOME` 不會被自動切換。農場派送腳本應統一呼叫 `nuke` shim（或由派送端明確設定 `HOME`）。
