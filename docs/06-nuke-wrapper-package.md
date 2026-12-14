@@ -38,7 +38,7 @@ X:/rez-system/packages/nuke/ (Linux: /mnt/x/rez-system/packages/nuke/)
 
 ### 2. Shim Script Contents
 
-Shims on both platforms avoid hardcoding the executable name and instead read `NUKE_EXE` exported by `package.py` (e.g., `Nuke15.1.exe` or `Nuke15.1`). When `STUDIO_NUKE_FARM_HOME` is non-empty, the shim overrides `HOME` strictly inside the launched Nuke process scope; workstations clear any inherited `STUDIO_NUKE_FARM_HOME` so farm paths are never picked up accidentally. Linux shims also unset `NUKE_TEMP_DIR` when it is empty, so Nuke never receives an empty temp path (Rez's Windows `cmd` and PowerShell shells already remove a variable set to an empty value). Per [Foundry documentation](https://support.foundry.com/hc/en-us/articles/207271649-Q100048-Locating-the-default-nuke-directory), when `HOME` is unset on Windows, Nuke locates `.nuke` using `HOMEDRIVE` and `HOMEPATH`. All versions share the exact same `bin/` files and can be copied verbatim when adding new versions.
+Shims on both platforms avoid hardcoding the executable name and instead read `NUKE_EXE` exported by `package.py` (e.g., `Nuke15.1.exe` or `Nuke15.1`). When `STUDIO_NUKE_FARM_HOME` is non-empty, the shim overrides `HOME` strictly inside the launched Nuke process scope; workstations clear any inherited `STUDIO_NUKE_FARM_HOME` so farm paths are never picked up accidentally. Shims on both platforms also unset `NUKE_TEMP_DIR` when it is empty, so Nuke never receives an empty temp path (unlike `cmd` and Windows PowerShell 5.1, PowerShell 7+ and `rex.Python` preserve empty-string environment variables). Per [Foundry documentation](https://support.foundry.com/hc/en-us/articles/207271649-Q100048-Locating-the-default-nuke-directory), when `HOME` is unset on Windows, Nuke locates `.nuke` using `HOMEDRIVE` and `HOMEPATH`. All versions share the exact same `bin/` files and can be copied verbatim when adding new versions.
 
 #### Windows (`bin/windows/*.cmd`)
 
@@ -47,6 +47,7 @@ Shims on both platforms avoid hardcoding the executable name and instead read `N
 @echo off
 setlocal
 if defined STUDIO_NUKE_FARM_HOME set "HOME=%STUDIO_NUKE_FARM_HOME%"
+if not defined NUKE_TEMP_DIR set "NUKE_TEMP_DIR="
 "%NUKE_LOCATION%\%NUKE_EXE%" %*
 ```
 
@@ -55,6 +56,7 @@ if defined STUDIO_NUKE_FARM_HOME set "HOME=%STUDIO_NUKE_FARM_HOME%"
 @echo off
 setlocal
 if defined STUDIO_NUKE_FARM_HOME set "HOME=%STUDIO_NUKE_FARM_HOME%"
+if not defined NUKE_TEMP_DIR set "NUKE_TEMP_DIR="
 "%NUKE_LOCATION%\%NUKE_EXE%" --nukex %*
 ```
 
@@ -63,6 +65,7 @@ if defined STUDIO_NUKE_FARM_HOME set "HOME=%STUDIO_NUKE_FARM_HOME%"
 @echo off
 setlocal
 if defined STUDIO_NUKE_FARM_HOME set "HOME=%STUDIO_NUKE_FARM_HOME%"
+if not defined NUKE_TEMP_DIR set "NUKE_TEMP_DIR="
 "%NUKE_LOCATION%\%NUKE_EXE%" --studio %*
 ```
 
@@ -208,7 +211,7 @@ def commands():
    > **Shims and farm isolation await real Windows/Linux verification**
    >
    > Both the dual-platform shims and farm preference isolation have not yet been tested end-to-end on live machines. Before production rollout, test `15.1.1` and `17.1.1` on:
-   > - Windows: invoke `nuke`, `nukex`, and `nukestudio` from `cmd`, PowerShell, and non-interactive Deadline batch runs to verify argument forwarding (`-t`, `-x -F 1-100`) and `setlocal`-scoped `HOME` isolation.
+   > - Windows: invoke `nuke`, `nukex`, and `nukestudio` from `cmd`, PowerShell, and non-interactive Deadline batch runs to verify argument forwarding (`-t`, `-x -F 1-100`), `setlocal`-scoped `HOME` isolation, and that an empty `NUKE_TEMP_DIR` (e.g., under PowerShell 7+) is absent from the launched Nuke process.
    > - Linux: verify the NAS mount allows execution (not `noexec`), `bin/linux/*` files have LF endings and `+x` bits, both bash and non-bash `subprocess` invocations succeed, and an empty `NUKE_TEMP_DIR` is absent from the launched Nuke process.
 
 2. **Nuke CLI `-c` flag pitfall**:
@@ -219,7 +222,7 @@ def commands():
 3. **Do not set `LD_LIBRARY_PATH` manually**:
    Official Nuke binaries embed full ELF `RPATH` entries; prepending `LD_LIBRARY_PATH` risks dynamic-library conflicts with external tools.
 4. **Conditional farm isolation: `STUDIO_NUKE_FARM_HOME` & `NUKE_TEMP_DIR`**:
-   - **Switching back to workstation**: In Rez 3.5.0, the [`rex.Python` interpreter](https://github.com/AcademySoftwareFoundation/rez/blob/3.5.0/src/rez/rex.py) implements `unsetenv()` as a no-op, and `apply_environ()` only `update()`s the target environment. A variable removed with `unsetenv()` therefore keeps its inherited value when the context is applied through `ResolvedContext.apply()` or `execute_command(parent_environ=...)`. The workstation branch instead overwrites inherited `STUDIO_NUKE_FARM_HOME` with an empty string, which the shims treat as unset, so the workstation's `HOME` is preserved. `NUKE_TEMP_DIR` is emptied only when its normalized path matches the platform's farm temp path, preserving custom user temp paths; the Linux shims then unset the empty value before launching Nuke.
+   - **Switching back to workstation**: In Rez 3.5.0, the [`rex.Python` interpreter](https://github.com/AcademySoftwareFoundation/rez/blob/3.5.0/src/rez/rex.py) implements `unsetenv()` as a no-op, and `apply_environ()` only `update()`s the target environment. A variable removed with `unsetenv()` therefore keeps its inherited value when the context is applied through `ResolvedContext.apply()` or `execute_command(parent_environ=...)`. The workstation branch instead overwrites inherited `STUDIO_NUKE_FARM_HOME` with an empty string, which the shims treat as unset, so the workstation's `HOME` is preserved. `NUKE_TEMP_DIR` is emptied only when its normalized path matches the platform's farm temp path, preserving custom user temp paths; both the Windows and Linux shims then unset the empty value before launching Nuke.
    - **Why `--safe` is not enabled routinely on the farm**: `--safe` skips `~/.nuke`, **but also disables `NUKE_PATH` and third-party OFX plugins**, breaking studio/show gizmos and tools on farm renders. Reserve `--safe` for manual troubleshooting.
    - **Why `HOME` is scoped in the shim instead of `commands()`**: Modifying `HOME` globally in `commands()` would affect Git, SSH, or Rez itself inside the same `rez-env`. Exporting `STUDIO_NUKE_FARM_HOME` and applying `HOME` only inside the shim isolates the override to Nuke (with `NUKE_TEMP_DIR` pointed to the pre-created `farm-prefs/nuke/temp` from 02 Section 2).
    - **Bypassing the shim**: If a farm plugin invokes `Nuke15.1`/`Nuke15.1.exe` directly instead of the `nuke` shim, `HOME` will not be switched automatically. Farm dispatchers should invoke the `nuke` shim (or set `HOME` explicitly).
