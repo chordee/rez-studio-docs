@@ -69,6 +69,7 @@ param(
     [string]$ClientDir = "C:\rez-client",
     # Farm-only options
     [switch]$FarmNode,
+    [switch]$PerAccountFarm,                       # Jobs run as individual submitters: harden only the shared roots (see Section 2)
     [string]$WorkerAccount = "",                   # Deadline Worker logon identity: domain service (STUDIO\svc-deadline), gMSA (STUDIO\gmsa-deadline$), or LocalSystem
     [string]$CacheDir = "C:\rez-cache",            # Must match cache_packages_path in rezconfig.py
     [string]$FarmPrefsDir = "C:\farm-prefs"        # Must match DCC wrapper farm prefs root (see 04, 05, 06)
@@ -92,12 +93,15 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 }
 
 # Farm nodes must specify Worker identity: if the cache dir exists but is unwritable by the Worker, rez-env fails (exit 1)
+if ($PerAccountFarm -and -not $FarmNode) {
+    throw "Error: -PerAccountFarm requires -FarmNode."
+}
 if ($FarmNode) {
-    if (-not $WorkerAccount) {
+    if (-not $WorkerAccount -and -not $PerAccountFarm) {
         throw "Error: -FarmNode requires -WorkerAccount specifying the Deadline Worker logon identity (domain service account, gMSA, or LocalSystem)."
     }
     $workerIsSystem = $WorkerAccount -in @("LocalSystem", "SYSTEM", "NT AUTHORITY\SYSTEM")
-    if (-not $workerIsSystem -and (($WorkerAccount -notlike "*\*" -and $WorkerAccount -notlike "*@*") -or $WorkerAccount -like ".\*" -or $WorkerAccount -like "$env:COMPUTERNAME\*")) {
+    if ($WorkerAccount -and -not $workerIsSystem -and (($WorkerAccount -notlike "*\*" -and $WorkerAccount -notlike "*@*") -or $WorkerAccount -like ".\*" -or $WorkerAccount -like "$env:COMPUTERNAME\*")) {
         Write-Warning "$WorkerAccount looks like a local account; local accounts cannot authenticate to domain NAS UNC shares. Use a domain service account or gMSA (see 01 Section 2)."
     }
 }
@@ -110,10 +114,13 @@ $sidUsers = "*S-1-5-32-545"
 # Reset directory ACL strictly to an allow-list:
 # /inheritance:r only removes inherited ACEs and /grant:r only replaces grants for the named SIDs, leaving any pre-existing explicit ACEs (e.g. Users write) intact.
 # Therefore take ownership as Administrators first, run /reset to wipe all explicit ACEs, and then apply the allow-list.
-function Set-AllowListAcl([string]$Path, [string[]]$Grants) {
-    & icacls $Path /setowner $sidAdministrators /T /C /Q | Out-Null
+# -Recurse applies owner and reset to the whole tree (/T); without it, only $Path itself is changed.
+function Set-AllowListAcl([string]$Path, [string[]]$Grants, [switch]$Recurse) {
+    $treeArgs = @()
+    if ($Recurse) { $treeArgs = @("/T") }
+    & icacls $Path /setowner $sidAdministrators @treeArgs /C /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Error: Failed to set owner on $Path (icacls exit code: $LASTEXITCODE)" }
-    & icacls $Path /reset /T /C /Q | Out-Null
+    & icacls $Path /reset @treeArgs /C /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Error: Failed to reset ACLs on $Path (icacls exit code: $LASTEXITCODE)" }
     & icacls $Path /inheritance:r /grant:r @Grants | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Error: Failed to apply ACLs on $Path (icacls exit code: $LASTEXITCODE)" }
@@ -188,7 +195,7 @@ New-Item -ItemType Directory -Force -Path $ClientDir | Out-Null
 
 # Harden shared install ACL: strip inheritance (C:\ grants Authenticated Users modify by default),
 # allowing write access only to SYSTEM and Administrators, and Read+Execute to Users
-Set-AllowListAcl $ClientDir @("${sidSystem}:(OI)(CI)F", "${sidAdministrators}:(OI)(CI)F", "${sidUsers}:(OI)(CI)RX")
+Set-AllowListAcl $ClientDir @("${sidSystem}:(OI)(CI)F", "${sidAdministrators}:(OI)(CI)F", "${sidUsers}:(OI)(CI)RX") -Recurse
 
 # Local package cache and DCC farm prefs are created only on farm nodes (workstations disable caching; see prerequisites above).
 # Grant write access only to SYSTEM, Administrators, and the Worker identity so regular users cannot tamper with cached payloads or inject prefs.
@@ -197,12 +204,20 @@ if ($FarmNode) {
     if (-not $workerIsSystem) { $farmGrants += "${WorkerAccount}:(OI)(CI)M" }
     New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
     New-Item -ItemType Directory -Force -Path $FarmPrefsDir | Out-Null
-    # Pre-create Maya, Nuke, and Nuke temp subdirs per studio policy before applying Worker ACLs
-    foreach ($dccSubDir in @("maya", "nuke", "nuke\temp")) {
-        New-Item -ItemType Directory -Force -Path (Join-Path $FarmPrefsDir $dccSubDir) | Out-Null
-    }
-    foreach ($farmDir in @($CacheDir, $FarmPrefsDir)) {
-        Set-AllowListAcl $farmDir $farmGrants
+    if ($PerAccountFarm) {
+        # Harden only the shared roots, never the tree: protected per-account subdirectories (Section 2) keep their ACLs
+        # even if this script is rerun or aborts later (e.g. on a Rez version mismatch)
+        foreach ($farmDir in @($CacheDir, $FarmPrefsDir)) {
+            Set-AllowListAcl $farmDir @("${sidSystem}:(OI)(CI)F", "${sidAdministrators}:(OI)(CI)F")
+        }
+    } else {
+        # Pre-create Maya, Nuke, and Nuke temp subdirs per studio policy before applying Worker ACLs
+        foreach ($dccSubDir in @("maya", "nuke", "nuke\temp")) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $FarmPrefsDir $dccSubDir) | Out-Null
+        }
+        foreach ($farmDir in @($CacheDir, $FarmPrefsDir)) {
+            Set-AllowListAcl $farmDir $farmGrants -Recurse
+        }
     }
 }
 
@@ -326,6 +341,8 @@ Both workstations and Windows farm nodes use the same script and default paths, 
 .\setup_client.ps1 -RezRoot "\\nas\share\rez-system" -FarmNode -WorkerAccount 'STUDIO\gmsa-deadline$'
 # Worker running as LocalSystem
 .\setup_client.ps1 -RezRoot "\\nas\share\rez-system" -FarmNode -WorkerAccount LocalSystem
+# Jobs run as individual submitters: per-account ACLs are maintained separately (see Section 2)
+.\setup_client.ps1 -RezRoot "\\nas\share\rez-system" -FarmNode -PerAccountFarm
 ```
 
 `-WorkerAccount` grants access only to local `C:\rez-cache` and `C:\farm-prefs`; it grants **no** NAS permissions. Read access to `\\nas\share\rez-system` must be configured separately on the NAS (see [01 Section 2](01-central-server-and-global-config.md)).
@@ -409,21 +426,37 @@ The fixed-path examples below apply when **each farm host executes all jobs unde
 If jobs execute as individual submitters ("run as submitter"), give each account its own cache and preference directories. Using a shared group-writable directory allows users to tamper with cached plugins, `Maya.env`, or `.nuke` startup scripts, and newly created subdirectories are not guaranteed to inherit group write access. This repository does not ship a per-account variant; adapt the fixed-path examples as follows:
 
 1. **Pre-create per-account directories** owned by, and writable only by, that account (plus `SYSTEM`/`root` and administrators): `/var/cache/rez/<user>` and `/var/cache/farm-prefs/<user>/{maya,nuke,nuke/temp}` on Linux (one `systemd-tmpfiles` line per directory and account), or `C:\rez-cache\<user>` and `C:\farm-prefs\<user>\{maya,nuke,nuke\temp}` on Windows.
-2. **Append the account name** to `cache_packages_path` in [01](01-central-server-and-global-config.md) and to `prefs_root` in [04](04-houdini-wrapper-package.md), [05](05-maya-wrapper-package.md), and [06](06-nuke-wrapper-package.md), for example:
+2. **Append the account name** to `cache_packages_path` in [01](01-central-server-and-global-config.md) and to `prefs_root` in [04](04-houdini-wrapper-package.md), [05](05-maya-wrapper-package.md), and [06](06-nuke-wrapper-package.md). The two files run in different contexts, so they detect the OS differently. In `rezconfig.py` (plain Python), use `sys.platform`:
    ```python
    import os, sys
    if sys.platform == "win32":
-       job_user = os.getlogin()  # GetUserNameW: account of the current process token
+       _job_user = os.getlogin()  # GetUserNameW: account of the current process token
    else:
        import pwd
-       job_user = pwd.getpwuid(os.geteuid()).pw_name
-   prefs_root = f"{prefs_root}/{job_user}"
+       _job_user = pwd.getpwuid(os.geteuid()).pw_name
+   cache_packages_path = (
+       (f"C:/rez-cache/{_job_user}" if sys.platform == "win32" else f"/var/cache/rez/{_job_user}")
+       if os.getenv("STUDIO_FARM_NODE") == "1" else None
+   )
    ```
-   Derive the name from the identity of the process running Rez, not from environment variables such as `USER`/`USERNAME` (which `getpass.getuser()` reads first). This isolates accounts only when the dispatcher launches `rez-env` itself as the submitting account. A service process that passes a submitter's environment through `ResolvedContext.execute_command(parent_environ=...)` still runs as the service account, so every job would resolve the same directories.
-3. **Re-apply per-account ACLs after every Windows `-FarmNode` run**: `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, which recursively replaces per-account ACLs with the single-Worker layout. This includes the upgrade cutover in [00](00-rez-installation-and-rollout.md) and the permission repair in [07](07-environment-resolution-and-farm-verification.md). Afterward, run an elevated step such as the following (not yet verified on live hosts):
+   Inside a wrapper's `commands()`, use Rez's `system.platform` as required by [03](03-dcc-wrapper-spec-and-default-paths.md):
+   ```python
+       if system.platform == "windows":
+           job_user = os.getlogin()
+       else:
+           import pwd
+           job_user = pwd.getpwuid(os.geteuid()).pw_name
+       prefs_root = f"{prefs_root}/{job_user}"
+   ```
+   Directories are keyed by the short account name, so every submitting account must have a unique short name (`STUDIO\alice` and `VENDOR\alice` would share `alice`). Studios with overlapping names across domains need SID-based directory names, which this repository does not provide. Derive the name from the identity of the process running Rez, not from environment variables such as `USER`/`USERNAME` (which `getpass.getuser()` reads first). This isolates accounts only when the dispatcher launches `rez-env` itself as the submitting account. A service process that passes a submitter's environment through `ResolvedContext.execute_command(parent_environ=...)` still runs as the service account, so every job would resolve the same directories.
+3. **Always pass `-PerAccountFarm` on Windows, and maintain per-account ACLs separately**: Without the switch, `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, recursively replacing per-account ACLs with the single-Worker layout. With `-PerAccountFarm`, the script hardens only the two shared roots and leaves protected per-account subdirectories untouched, so no rerun can remove their access. This covers the upgrade cutover in [00](00-rez-installation-and-rollout.md), the permission repair in [07](07-environment-resolution-and-farm-verification.md), and a run that aborts on a Rez version mismatch. `-WorkerAccount` is not needed in this mode. A single run without the switch resets every per-account ACL. Create accounts' directories, or repair them, with an elevated step such as the following before the host accepts jobs (not yet verified on live hosts):
    ```powershell
-   # <- EDIT THIS: list every account that executes farm jobs
-   foreach ($account in @("STUDIO\alice", "STUDIO\bob")) {
+   # <- EDIT THIS: list every account that executes farm jobs (DOMAIN\name form)
+   $accounts = @("STUDIO\alice", "STUDIO\bob")
+   # Directories use the short name, so refuse duplicates before changing anything
+   $duplicates = @($accounts | Group-Object { $_.Split("\")[-1] } | Where-Object Count -gt 1)
+   if ($duplicates) { throw "Error: Duplicate short account names: $($duplicates.Name -join ', ')" }
+   foreach ($account in $accounts) {
        $name = $account.Split("\")[-1]
        foreach ($sub in @("rez-cache\$name", "farm-prefs\$name\maya", "farm-prefs\$name\nuke\temp")) {
            New-Item -ItemType Directory -Force -Path "C:\$sub" | Out-Null
