@@ -96,6 +96,9 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if ($PerAccountFarm -and -not $FarmNode) {
     throw "Error: -PerAccountFarm requires -FarmNode."
 }
+if ($PerAccountFarm -and $WorkerAccount) {
+    throw "Error: -PerAccountFarm cannot be combined with -WorkerAccount; maintain per-account ACLs separately (see Section 2)."
+}
 if ($FarmNode) {
     if (-not $WorkerAccount -and -not $PerAccountFarm) {
         throw "Error: -FarmNode requires -WorkerAccount specifying the Deadline Worker logon identity (domain service account, gMSA, or LocalSystem)."
@@ -425,7 +428,7 @@ The fixed-path examples below apply when **each farm host executes all jobs unde
 
 If jobs execute as individual submitters ("run as submitter"), give each account its own cache and preference directories. Using a shared group-writable directory allows users to tamper with cached plugins, `Maya.env`, or `.nuke` startup scripts, and newly created subdirectories are not guaranteed to inherit group write access. This repository does not ship a per-account variant; adapt the fixed-path examples as follows:
 
-1. **Pre-create per-account directories** owned by, and writable only by, that account (plus `SYSTEM`/`root` and administrators): `/var/cache/rez/<user>` and `/var/cache/farm-prefs/<user>/{maya,nuke,nuke/temp}` on Linux (one `systemd-tmpfiles` line per directory and account), or `C:\rez-cache\<user>` and `C:\farm-prefs\<user>\{maya,nuke,nuke\temp}` on Windows.
+1. **Pre-create per-account directories** owned by, and writable only by, that account (plus `SYSTEM`/`root` and administrators): `/var/cache/rez/<user>` and `/var/cache/farm-prefs/<user>/{maya,nuke,nuke/temp}` on Linux (one `systemd-tmpfiles` line per directory and account), or `C:\rez-cache\<user>` and `C:\farm-prefs\<user>\{maya,nuke,nuke\temp}` on Windows. On Linux, set the shared parent directories `/var/cache/rez` and `/var/cache/farm-prefs` to `0711` (or `0755`) owned by `root:root` so submitting accounts can traverse into their own subdirectories (do not reuse `0750` from the single-Worker example), and set each per-account subdirectory to `0700 <user>:<group>`.
 2. **Append the account name** to `cache_packages_path` in [01](01-central-server-and-global-config.md) and to `prefs_root` in [04](04-houdini-wrapper-package.md), [05](05-maya-wrapper-package.md), and [06](06-nuke-wrapper-package.md). The two files run in different contexts, so they detect the OS differently. In `rezconfig.py` (plain Python), use `sys.platform`:
    ```python
    import os, sys
@@ -449,7 +452,7 @@ If jobs execute as individual submitters ("run as submitter"), give each account
        prefs_root = f"{prefs_root}/{job_user}"
    ```
    Directories are keyed by the short account name, so every submitting account must have a unique short name (`STUDIO\alice` and `VENDOR\alice` would share `alice`). Studios with overlapping names across domains need SID-based directory names, which this repository does not provide. Derive the name from the identity of the process running Rez, not from environment variables such as `USER`/`USERNAME` (which `getpass.getuser()` reads first). This isolates accounts only when the dispatcher launches `rez-env` itself as the submitting account. A service process that passes a submitter's environment through `ResolvedContext.execute_command(parent_environ=...)` still runs as the service account, so every job would resolve the same directories.
-3. **Always pass `-PerAccountFarm` on Windows, and maintain per-account ACLs separately**: Without the switch, `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, recursively replacing per-account ACLs with the single-Worker layout. With `-PerAccountFarm`, the script hardens only the two shared roots and leaves protected per-account subdirectories untouched, so no rerun can remove their access. This covers the upgrade cutover in [00](00-rez-installation-and-rollout.md), the permission repair in [07](07-environment-resolution-and-farm-verification.md), and a run that aborts on a Rez version mismatch. `-WorkerAccount` is not needed in this mode. A single run without the switch resets every per-account ACL. Create accounts' directories, or repair them, with an elevated step such as the following before the host accepts jobs (not yet verified on live hosts):
+3. **Always pass `-PerAccountFarm` on Windows, and maintain per-account ACLs separately**: Without the switch, `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, recursively replacing per-account ACLs with the single-Worker layout. With `-PerAccountFarm`, the script hardens only the two shared roots and leaves protected per-account subdirectories untouched, so no rerun can remove their access. This covers the upgrade cutover in [00](00-rez-installation-and-rollout.md), the permission repair in [07](07-environment-resolution-and-farm-verification.md), and a run that aborts on a Rez version mismatch. `-WorkerAccount` is rejected in this mode. A single run without the switch resets every per-account ACL. Create accounts' directories, or repair them, with an elevated step such as the following before the host accepts jobs (not yet verified on live hosts):
    ```powershell
    # <- EDIT THIS: list every account that executes farm jobs (DOMAIN\name form)
    $accounts = @("STUDIO\alice", "STUDIO\bob")
@@ -462,6 +465,10 @@ If jobs execute as individual submitters ("run as submitter"), give each account
            New-Item -ItemType Directory -Force -Path "C:\$sub" | Out-Null
        }
        foreach ($dir in @("C:\rez-cache\$name", "C:\farm-prefs\$name")) {
+           & icacls $dir /setowner "*S-1-5-32-544" /T /C /Q | Out-Null
+           if ($LASTEXITCODE -ne 0) { throw "Error: Failed to set owner on $dir (icacls exit code: $LASTEXITCODE)" }
+           & icacls $dir /reset /T /C /Q | Out-Null
+           if ($LASTEXITCODE -ne 0) { throw "Error: Failed to reset ACLs on $dir (icacls exit code: $LASTEXITCODE)" }
            & icacls $dir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "${account}:(OI)(CI)M" | Out-Null
            if ($LASTEXITCODE -ne 0) { throw "Error: Failed to apply ACLs on $dir (icacls exit code: $LASTEXITCODE)" }
        }
