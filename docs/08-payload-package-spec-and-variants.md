@@ -91,8 +91,8 @@ Only key directories are highlighted above. Always deploy the complete extract-o
 
 ### 1. Dynamic `{root}` Resolution
 Never hardcode storage paths inside Payload packages.
-Use the built-in `{root}` token (or `this.root`):
-- When loading `houdini==20.5.278` on Windows, `{root}` resolves dynamically to the following (manual-test default; with the formal `STUDIO_REZ_ROOT` it starts with `//nas/share/rez-system`, and on a cache hit it points into the local cache):
+Use the built-in `{root}` token (or `this.root`). On a cache hit, it points into the local cache on either platform; otherwise it points into the repository:
+- When loading `houdini==20.5.278` on Windows, `{root}` resolves dynamically to the following (manual-test default; with the formal `STUDIO_REZ_ROOT` it starts with `//nas/share/rez-system`):
   `X:/rez-system/packages/htoa/6.3.3.0/platform-windows/houdini==20.5.278`
 - On Linux, `{root}` resolves dynamically to:
   `/mnt/x/rez-system/packages/htoa/6.3.3.0/platform-linux/houdini==20.5.278`

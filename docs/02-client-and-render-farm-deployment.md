@@ -93,6 +93,14 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     throw "Shared local installation must be run from an elevated PowerShell session (Administrator)."
 }
 
+# Require full local paths: $ClientDir is written to the Machine Path, and .NET and PowerShell can resolve
+# relative paths (including C:dir) against different directories, which would defeat the nesting check below
+foreach ($dir in @($ClientDir, $CacheDir, $FarmPrefsDir)) {
+    if ($dir -notmatch '^[A-Za-z]:[\\/]') {
+        throw "Error: -ClientDir, -CacheDir, and -FarmPrefsDir must be full local paths such as C:\rez-client: $dir"
+    }
+}
+
 # Farm nodes must specify the Worker identity or -PerAccountFarm: if the cache dir exists but is unwritable by the Worker, rez-env fails (exit 1)
 if ($PerAccountFarm -and -not $FarmNode) {
     throw "Error: -PerAccountFarm requires -FarmNode."
@@ -102,7 +110,7 @@ if ($PerAccountFarm -and $WorkerAccount) {
 }
 if ($FarmNode) {
     if (-not $WorkerAccount -and -not $PerAccountFarm) {
-        throw "Error: -FarmNode requires -WorkerAccount specifying the Deadline Worker logon identity (domain service account, gMSA, or LocalSystem)."
+        throw "Error: -FarmNode requires either -WorkerAccount specifying the Deadline Worker logon identity (domain service account, gMSA, or LocalSystem), or -PerAccountFarm if jobs run as individual submitters."
     }
     # $ClientDir is hardened recursively, so identical or nested directories would overwrite each other's ACLs
     $farmPaths = @($ClientDir, $CacheDir, $FarmPrefsDir) | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd("\") + "\" }
@@ -461,7 +469,7 @@ If jobs execute as individual submitters ("run as submitter"), give each account
            job_user = pwd.getpwuid(os.geteuid()).pw_name
        prefs_root = f"{prefs_root}/{job_user}"
    ```
-   Directories are keyed by the short account name, so every submitting account must have a unique short name (`STUDIO\alice` and `VENDOR\alice` would share `alice`). Studios with overlapping names across domains need SID-based directory names, which this repository does not provide. Derive the name from the identity of the process running Rez, not from environment variables such as `USER`/`USERNAME` (which `getpass.getuser()` reads first). This isolates accounts only when the dispatcher launches `rez-env` itself as the submitting account. A service process that passes a submitter's environment through `ResolvedContext.execute_command(parent_environ=...)` still runs as the service account, so every job would resolve the same directories.
+   Directories are keyed by the short account name, so every submitting account must have a unique short name (`STUDIO\alice` and `VENDOR\alice` would share `alice`). Studios with overlapping names across domains need SID-based directory names, which this repository does not provide. Uniqueness also applies over time: when an account is retired, archive or delete its cache and `farm-prefs` directories on every farm host (Windows and Linux) before its short name is reused. Otherwise the new account inherits the old cache and DCC preferences, including any startup scripts in them, and the steps below do not detect this. Derive the name from the identity of the process running Rez, not from environment variables such as `USER`/`USERNAME` (which `getpass.getuser()` reads first). This isolates accounts only when the dispatcher launches `rez-env` itself as the submitting account. A service process that passes a submitter's environment through `ResolvedContext.execute_command(parent_environ=...)` still runs as the service account, so every job would resolve the same directories.
 3. **Always pass `-PerAccountFarm` on Windows, and maintain per-account ACLs separately**: Without the switch, `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, recursively replacing per-account ACLs with the single-Worker layout. With `-PerAccountFarm`, the script hardens only the two shared roots and leaves protected per-account subdirectories untouched, so no rerun can remove their access. This covers the upgrade cutover in [00](00-rez-installation-and-rollout.md), the permission repair in [07](07-environment-resolution-and-farm-verification.md), and a run that aborts on a Rez version mismatch. `-WorkerAccount` is rejected in this mode. A single run without the switch resets every per-account ACL. After running the setup script, create or repair the account directories with an elevated step such as the following while the host is not accepting jobs (not yet verified on live hosts):
    ```powershell
    $ErrorActionPreference = "Stop"
@@ -566,6 +574,8 @@ Setting `cache_packages_path` in `rezconfig.py` does not cache every package aut
     └─ 5. Farm node restores the platform-specific Context and executes the render:
           rez-env -i <TARGET_ENV_RXT> -- hython <MAPPED_RENDER_PY>
 ```
+
+`--time` does not exclude packages without a timestamp or detect in-place edits; see [07 Scenario 3, Step 1](07-environment-resolution-and-farm-verification.md#1-workstation-submit-package-request-list--timestamp).
 
 ### RXT Command Reference
 
