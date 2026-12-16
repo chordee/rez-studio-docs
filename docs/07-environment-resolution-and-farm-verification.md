@@ -51,7 +51,7 @@ rez-env houdini==20.5.278 maya==2024 nuke==15.1.1 -- echo "Environment Resolved"
 ```
 
 * **Internal behavior**:
-  Rez matches the request signature against Memcached, cutting resolution overhead down to milliseconds and drastically reducing NAS `stat`/`read` traffic.
+  Rez matches the request signature against Memcached, skipping the repeated solve and reducing NAS `stat`/`read` traffic. Timings have not been measured in this environment.
 * **Inspect Memcached statistics**:
   ```bash
   rez-memcache --stats
@@ -153,6 +153,12 @@ When submitting from Windows, the Submitter records the exact resolved requests 
 
 `timestamp` is the Unix epoch recorded **at submission time** (e.g., `int(time.time())` in Python; `1790000000` above is illustrative). Farm resolvers pass this to `rez-env --time` to exclude packages released after submission so the farm matches the workstation's package state. Do not hardcode a static example timestamp in production or newer releases will be ignored.
 
+`--time` alone does not guarantee a reproducible package state:
+- **Packages without a timestamp are never excluded.** `rez-build --install` and `rez-release` record one automatically, but a `package.py` copied into the repository by hand has none unless you add it.
+- **In-place edits are invisible.** Rez compares only the recorded timestamp, so changing a released package's contents affects older jobs too.
+
+Release packages through Rez, never modify a released version, and keep exact version requests (`==`).
+
 ### 2. Dispatcher / Farm Adapter: Path Mapping & Target `.rxt` Baking
 Before execution on Linux farm nodes, the farm adapter (e.g., Deadline Path Mapping):
 1. Translates scene paths from `X:/projects/...` to `/mnt/x/projects/...`.
@@ -177,6 +183,25 @@ rez-env -i /mnt/x/jobs/1024/linux_env.rxt -- hython /mnt/x/jobs/1024/render_scri
 
 (The reverse direction works identically: if a job is submitted from a **Linux workstation** with `/mnt/x/projects/...`, the farm adapter maps paths back to the UNC path `//nas/share/projects/...` and resolves `windows_env.rxt` on Windows before execution. Do not map to `X:/projects/...`: Windows service accounts may not see a user's mapped drives (see [01 Section 2](01-central-server-and-global-config.md)). Confirm under the actual Worker identity that the scene and its dependent assets open.)
 
+#### Emergency: package cache unavailable
+
+`--no-pkg-cache` applies only when `rez-env` performs a new resolve. Loading an existing `.rxt` with `-i` uses the caching setting stored in that file and ignores the flag, so an unwritable cache still aborts the job. To bypass the cache for an existing Context, set **both** variables (disabling only writes is not enough):
+
+```powershell
+# Windows: use a throwaway PowerShell session, since these persist until it closes
+$env:REZ_READ_PACKAGE_CACHE = "0"
+$env:REZ_WRITE_PACKAGE_CACHE = "0"
+rez-env -i //nas/share/jobs/1024/windows_env.rxt -- hython //nas/share/jobs/1024/render_script.py
+```
+
+```bash
+# Linux: applies to this command only
+REZ_READ_PACKAGE_CACHE=0 REZ_WRITE_PACKAGE_CACHE=0 \
+    rez-env -i /mnt/x/jobs/1024/linux_env.rxt -- hython /mnt/x/jobs/1024/render_script.py
+```
+
+Reproduced on Windows with Rez 3.5.0 and a test package; confirm on a farm node under the actual Worker identity.
+
 ### 4. Inspect Context Contents
 To debug exact resolved versions and environment changes stored in an `.rxt` file:
 
@@ -193,5 +218,5 @@ rez-context /mnt/x/jobs/1024/linux_env.rxt
 | `Target application install directory not found` | Host lacks the DCC at the official default path | Inspect `C:\Program Files` or `/opt`, `/usr/autodesk`, `/usr/local` on the host and confirm the exact installed version. |
 | `Memcached connection timed out` | Network unreachable or port `11211` blocked by firewall | Test `Test-NetConnection 192.168.0.221 -Port 11211` on Windows or `nc -zv 192.168.0.221 11211` on Linux; Rez fails over cleanly to filesystem resolution. |
 | `Target farm host loads wrong-OS binaries (e.g. Linux loads Windows DLL or vice versa)` | A `.rxt` resolved on one OS was handed directly to a farm node on another OS | `.rxt` stores OS-specific variant handles and cannot cross platforms. Always re-resolve `.rxt` on the target platform. |
-| `rez-env` aborts with `PermissionError: ... .sys` | Cache directory exists, but the account running `rez-env` lacks write permission (Rez needs to create `.sys/`) | Windows: re-run `setup_client.ps1 -FarmNode -WorkerAccount <Worker identity>` to re-ACL `C:\rez-cache` (on run-as-submitter hosts, run the per-account ACL step in 02 Section 2 for the affected account instead, and pass `-PerAccountFarm` to any setup rerun). Linux: verify `/var/cache/rez` ownership matches the job execution account; if jobs run under a different account than the systemd unit, replace `CacheDirectory=` with `systemd-tmpfiles` (02 Section 2). Use `rez-env --no-pkg-cache` as a temporary emergency bypass. |
+| `rez-env` aborts with `PermissionError: ... .sys` | Cache directory exists, but the account running `rez-env` lacks write permission (Rez needs to create `.sys/`) | Windows: re-run `setup_client.ps1 -FarmNode -WorkerAccount <Worker identity>` to re-ACL `C:\rez-cache` (on run-as-submitter hosts, run the per-account ACL step in 02 Section 2 with the complete account list instead, and pass `-PerAccountFarm` to any setup rerun). Linux: verify `/var/cache/rez` ownership matches the job execution account; if jobs run under a different account than the systemd unit, replace `CacheDirectory=` with `systemd-tmpfiles` (02 Section 2). Temporary bypass: `--no-pkg-cache` for a new resolve; for an existing `.rxt`, set both `REZ_READ_PACKAGE_CACHE=0` and `REZ_WRITE_PACKAGE_CACHE=0` (see Scenario 3, Step 3). |
 | `Local Cache does not copy payloads` | 1. Tested on a workstation (caching is disabled by design: `cache_packages_path = None`)<br>2. `STUDIO_FARM_NODE=1` not present in the Worker process environment<br>3. Package lacks `cachable = True`<br>4. Async copy still in progress | 1. Test caching only on farm nodes; never set `STUDIO_FARM_NODE=1` on workstations.<br>2. Run `rez-config cache_packages_path` inside the Worker environment (expect `C:/rez-cache` or `/var/cache/rez`); if `None`, restart the Deadline Worker service on Windows or run `systemctl daemon-reload` and restart the unit on Linux.<br>3. Verify `cachable = True` in `package.py` (`relocatable = True` ensures relocated payloads work, though it does not trigger caching; Wrappers must not be cached).<br>4. Re-resolve with `rez-env ... --pkg-cache-mode sync` or inspect logs via `rez-pkg-cache --logs`. |

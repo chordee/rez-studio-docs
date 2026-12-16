@@ -9,7 +9,7 @@ This document explains the counterpart to Wrapper packages in Rez: **Self-Contai
 | Dimension | Wrapper Package (Commercial DCC Host) | Payload Package (Plugins / Toolchains) |
 | :--- | :--- | :--- |
 | **Typical Examples** | Houdini, Maya, Nuke core applications | Arnold (HtoA / MtoA), Maya-USD, in-house C++ plugins |
-| **Footprint** | A few KB (single `package.py` only) | Hundreds of MB to several GB (compiled binaries, plugins, scripts) |
+| **Footprint** | A few KB (`package.py` plus optional launcher scripts) | Hundreds of MB to several GB (compiled binaries, plugins, scripts) |
 | **File Location** | Local defaults on each workstation and farm node (`C:\Program Files`, `/opt`, etc.) | **Directly inside the central NAS repository** (`X:\rez-system\packages\...`; Linux: `/mnt/x/rez-system/packages/...`) |
 | **Local Caching** | `cachable = False` (never copied) | Can declare `cachable = True` and `relocatable = True` |
 | **Path Resolution** | Detects OS default local install path inside `commands()` | Uses `{root}` pointing directly to the active variant directory |
@@ -92,7 +92,7 @@ Only key directories are highlighted above. Always deploy the complete extract-o
 ### 1. Dynamic `{root}` Resolution
 Never hardcode storage paths inside Payload packages.
 Use the built-in `{root}` token (or `this.root`):
-- When loading `houdini==20.5.278` on Windows, `{root}` resolves dynamically to:
+- When loading `houdini==20.5.278` on Windows, `{root}` resolves dynamically to the following (manual-test default; with the formal `STUDIO_REZ_ROOT` it starts with `//nas/share/rez-system`, and on a cache hit it points into the local cache):
   `X:/rez-system/packages/htoa/6.3.3.0/platform-windows/houdini==20.5.278`
 - On Linux, `{root}` resolves dynamically to:
   `/mnt/x/rez-system/packages/htoa/6.3.3.0/platform-linux/houdini==20.5.278`

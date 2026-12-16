@@ -64,13 +64,14 @@ Regular artist accounts do not set `STUDIO_REZ_DEV`. Only Pipeline TDs who need 
 ```powershell
 # setup_client.ps1 - Shared local Rez install script for Windows workstations & farm nodes (PowerShell 5.1 and 7+)
 # Must run as Administrator; installation and environment variables are Machine-scoped and shared by all users
+[CmdletBinding()]  # Reject unknown parameters instead of silently ignoring them
 param(
     [string]$RezRoot = "\\nas\share\rez-system",  # <- EDIT THIS: Central repository UNC path
     [string]$ClientDir = "C:\rez-client",
     # Farm-only options
     [switch]$FarmNode,
     [switch]$PerAccountFarm,                       # Jobs run as individual submitters: harden only the shared roots (see Section 2)
-    [string]$WorkerAccount = "",                   # Deadline Worker logon identity: domain service (STUDIO\svc-deadline), gMSA (STUDIO\gmsa-deadline$), or LocalSystem
+    [string]$WorkerAccount = "",                   # Required with -FarmNode unless -PerAccountFarm is set. Deadline Worker logon identity: domain service (STUDIO\svc-deadline), gMSA (STUDIO\gmsa-deadline$), or LocalSystem
     [string]$CacheDir = "C:\rez-cache",            # Must match cache_packages_path in rezconfig.py
     [string]$FarmPrefsDir = "C:\farm-prefs"        # Must match DCC wrapper farm prefs root (see 04, 05, 06)
 )
@@ -92,7 +93,7 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     throw "Shared local installation must be run from an elevated PowerShell session (Administrator)."
 }
 
-# Farm nodes must specify Worker identity: if the cache dir exists but is unwritable by the Worker, rez-env fails (exit 1)
+# Farm nodes must specify the Worker identity or -PerAccountFarm: if the cache dir exists but is unwritable by the Worker, rez-env fails (exit 1)
 if ($PerAccountFarm -and -not $FarmNode) {
     throw "Error: -PerAccountFarm requires -FarmNode."
 }
@@ -102,6 +103,15 @@ if ($PerAccountFarm -and $WorkerAccount) {
 if ($FarmNode) {
     if (-not $WorkerAccount -and -not $PerAccountFarm) {
         throw "Error: -FarmNode requires -WorkerAccount specifying the Deadline Worker logon identity (domain service account, gMSA, or LocalSystem)."
+    }
+    # $ClientDir is hardened recursively, so identical or nested directories would overwrite each other's ACLs
+    $farmPaths = @($ClientDir, $CacheDir, $FarmPrefsDir) | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd("\") + "\" }
+    foreach ($i in 0..2) {
+        foreach ($j in 0..2) {
+            if ($i -ne $j -and $farmPaths[$i].StartsWith($farmPaths[$j], [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Error: -ClientDir, -CacheDir, and -FarmPrefsDir must be separate, non-nested directories: $($farmPaths[$i]) is inside or equal to $($farmPaths[$j])"
+            }
+        }
     }
     $workerIsSystem = $WorkerAccount -in @("LocalSystem", "SYSTEM", "NT AUTHORITY\SYSTEM")
     if ($WorkerAccount -and -not $workerIsSystem -and (($WorkerAccount -notlike "*\*" -and $WorkerAccount -notlike "*@*") -or $WorkerAccount -like ".\*" -or $WorkerAccount -like "$env:COMPUTERNAME\*")) {
@@ -337,14 +347,14 @@ Both workstations and Windows farm nodes use the same script and default paths, 
 # Artist workstation
 .\setup_client.ps1 -RezRoot "\\nas\share\rez-system"
 
-# Windows farm node: -WorkerAccount is required and must match the Deadline Worker service logon identity
+# Windows farm node, all jobs under one account: -WorkerAccount must match the Deadline Worker service logon identity
 # Domain service account
 .\setup_client.ps1 -RezRoot "\\nas\share\rez-system" -FarmNode -WorkerAccount "STUDIO\svc-deadline"
 # gMSA (note trailing $)
 .\setup_client.ps1 -RezRoot "\\nas\share\rez-system" -FarmNode -WorkerAccount 'STUDIO\gmsa-deadline$'
 # Worker running as LocalSystem
 .\setup_client.ps1 -RezRoot "\\nas\share\rez-system" -FarmNode -WorkerAccount LocalSystem
-# Jobs run as individual submitters: per-account ACLs are maintained separately (see Section 2)
+# Windows farm node, jobs run as individual submitters: omit -WorkerAccount and create per-account directories separately (see Section 2)
 .\setup_client.ps1 -RezRoot "\\nas\share\rez-system" -FarmNode -PerAccountFarm
 ```
 
@@ -385,9 +395,9 @@ This affects only that TD account; other accounts on the same machine are unaffe
 | **Windows Farm** | `C:\rez-client\venv\Scripts\rez` | `C:\rez-cache` | Machine scope:<br>`REZ_CONFIG_FILE=\\nas\share\rez-system\config\rezconfig.py`<br>`STUDIO_REZ_ROOT=//nas/share/rez-system`<br>`REZ_DISABLE_HOME_CONFIG=1`<br>`STUDIO_FARM_NODE=1` |
 | **Linux Farm** | `/opt/rez-client/venv/bin/rez` | `/var/cache/rez` | systemd unit:<br>`REZ_CONFIG_FILE=/mnt/x/rez-system/config/rezconfig.py`<br>`STUDIO_REZ_ROOT=/mnt/x/rez-system`<br>`REZ_DISABLE_HOME_CONFIG=1`<br>`STUDIO_FARM_NODE=1` |
 
-Windows farm nodes run the exact same `setup_client.ps1` (Section 1) with `-FarmNode`. It writes `PATH`, `REZ_CONFIG_FILE`, `STUDIO_REZ_ROOT`, `REZ_DISABLE_HOME_CONFIG=1`, and `STUDIO_FARM_NODE=1` at the Machine scope so the Deadline Worker service account inherits them. `-FarmNode` also creates `C:\rez-cache` (Rez package cache) and `C:\farm-prefs` (DCC farm prefs root), writable only by `SYSTEM`, `Administrators`, and the specified `-WorkerAccount`.
+Windows farm nodes run the exact same `setup_client.ps1` (Section 1) with `-FarmNode`. It writes `PATH`, `REZ_CONFIG_FILE`, `STUDIO_REZ_ROOT`, `REZ_DISABLE_HOME_CONFIG=1`, and `STUDIO_FARM_NODE=1` at the Machine scope so the Deadline Worker service account inherits them. `-FarmNode` also creates `C:\rez-cache` (Rez package cache) and `C:\farm-prefs` (DCC farm prefs root). With `-WorkerAccount <identity>`, both are writable only by `SYSTEM`, `Administrators`, and that account. With `-PerAccountFarm`, both roots are writable only by `SYSTEM` and `Administrators`, and each submitter gets its own subdirectories (see below).
 
-Windows services read Machine environment variables only at service startup. After running setup, restart the Deadline Launcher/Worker service (or reboot). Replace `\\nas\share` with your real NAS UNC path.
+Windows services read Machine environment variables only at service startup. After running setup, restart the Deadline Launcher/Worker service (or reboot). On run-as-submitter hosts, create and verify the per-account directories before the restart. Replace `\\nas\share` with your real NAS UNC path.
 
 When Deadline on Linux is managed by systemd, it does not read `/etc/profile` or `~/.bashrc`. Configure `Environment=` in the active Deadline unit drop-in override:
 
@@ -426,9 +436,9 @@ The fixed-path examples below apply when **each farm host executes all jobs unde
   sudo systemd-tmpfiles --create /etc/tmpfiles.d/studio-farm.conf
   ```
 
-If jobs execute as individual submitters ("run as submitter"), give each account its own cache and preference directories. Using a shared group-writable directory allows users to tamper with cached plugins, `Maya.env`, or `.nuke` startup scripts, and newly created subdirectories are not guaranteed to inherit group write access. This repository does not ship a per-account variant; adapt the fixed-path examples as follows:
+If jobs execute as individual submitters ("run as submitter"), give each account its own cache and preference directories. Using a shared group-writable directory allows users to tamper with cached plugins, `Maya.env`, or `.nuke` startup scripts, and newly created subdirectories are not guaranteed to inherit group write access. On Windows, `setup_client.ps1 -PerAccountFarm` prepares only the shared roots; the per-account directories, `rezconfig.py`, and wrappers still need the following changes:
 
-1. **Pre-create per-account directories** owned by, and writable only by, that account (plus `SYSTEM`/`root` and administrators): `/var/cache/rez/<user>` and `/var/cache/farm-prefs/<user>/{maya,nuke,nuke/temp}` on Linux (one `systemd-tmpfiles` line per directory and account), or `C:\rez-cache\<user>` and `C:\farm-prefs\<user>\{maya,nuke,nuke\temp}` on Windows. On Linux, set the shared parent directories `/var/cache/rez` and `/var/cache/farm-prefs` to `0711` (or `0755`) owned by `root:root` so submitting accounts can traverse into their own subdirectories (do not reuse `0750` from the single-Worker example), and set each per-account subdirectory to `0700 <user>:<group>`.
+1. **Pre-create per-account directories** writable only by that account (plus `SYSTEM`/`root` and administrators). On Linux the account owns its directories; on Windows `Administrators` owns them and the account is granted Modify: `/var/cache/rez/<user>` and `/var/cache/farm-prefs/<user>/{maya,nuke,nuke/temp}` on Linux (one `systemd-tmpfiles` line per directory and account), or `C:\rez-cache\<user>` and `C:\farm-prefs\<user>\{maya,nuke,nuke\temp}` on Windows. On Linux, set the shared parent directories `/var/cache/rez` and `/var/cache/farm-prefs` to `0711` (or `0755`) owned by `root:root` so submitting accounts can traverse into their own subdirectories (do not reuse `0750` from the single-Worker example), and set each per-account subdirectory to `0700 <user>:<group>`.
 2. **Append the account name** to `cache_packages_path` in [01](01-central-server-and-global-config.md) and to `prefs_root` in [04](04-houdini-wrapper-package.md), [05](05-maya-wrapper-package.md), and [06](06-nuke-wrapper-package.md). The two files run in different contexts, so they detect the OS differently. In `rezconfig.py` (plain Python), use `sys.platform`:
    ```python
    import os, sys
@@ -452,13 +462,20 @@ If jobs execute as individual submitters ("run as submitter"), give each account
        prefs_root = f"{prefs_root}/{job_user}"
    ```
    Directories are keyed by the short account name, so every submitting account must have a unique short name (`STUDIO\alice` and `VENDOR\alice` would share `alice`). Studios with overlapping names across domains need SID-based directory names, which this repository does not provide. Derive the name from the identity of the process running Rez, not from environment variables such as `USER`/`USERNAME` (which `getpass.getuser()` reads first). This isolates accounts only when the dispatcher launches `rez-env` itself as the submitting account. A service process that passes a submitter's environment through `ResolvedContext.execute_command(parent_environ=...)` still runs as the service account, so every job would resolve the same directories.
-3. **Always pass `-PerAccountFarm` on Windows, and maintain per-account ACLs separately**: Without the switch, `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, recursively replacing per-account ACLs with the single-Worker layout. With `-PerAccountFarm`, the script hardens only the two shared roots and leaves protected per-account subdirectories untouched, so no rerun can remove their access. This covers the upgrade cutover in [00](00-rez-installation-and-rollout.md), the permission repair in [07](07-environment-resolution-and-farm-verification.md), and a run that aborts on a Rez version mismatch. `-WorkerAccount` is rejected in this mode. A single run without the switch resets every per-account ACL. Create accounts' directories, or repair them, with an elevated step such as the following before the host accepts jobs (not yet verified on live hosts):
+3. **Always pass `-PerAccountFarm` on Windows, and maintain per-account ACLs separately**: Without the switch, `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, recursively replacing per-account ACLs with the single-Worker layout. With `-PerAccountFarm`, the script hardens only the two shared roots and leaves protected per-account subdirectories untouched, so no rerun can remove their access. This covers the upgrade cutover in [00](00-rez-installation-and-rollout.md), the permission repair in [07](07-environment-resolution-and-farm-verification.md), and a run that aborts on a Rez version mismatch. `-WorkerAccount` is rejected in this mode. A single run without the switch resets every per-account ACL. After running the setup script, create or repair the account directories with an elevated step such as the following while the host is not accepting jobs (not yet verified on live hosts):
    ```powershell
-   # <- EDIT THIS: list every account that executes farm jobs (DOMAIN\name form)
+   $ErrorActionPreference = "Stop"
+   # <- EDIT THIS: always list every account that executes farm jobs (DOMAIN\name form), even when repairing only one;
+   # a partial list bypasses the duplicate check below
    $accounts = @("STUDIO\alice", "STUDIO\bob")
    # Directories use the short name, so refuse duplicates before changing anything
    $duplicates = @($accounts | Group-Object { $_.Split("\")[-1] } | Where-Object Count -gt 1)
    if ($duplicates) { throw "Error: Duplicate short account names: $($duplicates.Name -join ', ')" }
+   # Resolve every SID before changing anything; an unknown account throws here
+   $sids = @{}
+   foreach ($account in $accounts) {
+       $sids[$account] = ([Security.Principal.NTAccount]$account).Translate([Security.Principal.SecurityIdentifier]).Value
+   }
    foreach ($account in $accounts) {
        $name = $account.Split("\")[-1]
        foreach ($sub in @("rez-cache\$name", "farm-prefs\$name\maya", "farm-prefs\$name\nuke\temp")) {
@@ -469,12 +486,12 @@ If jobs execute as individual submitters ("run as submitter"), give each account
            if ($LASTEXITCODE -ne 0) { throw "Error: Failed to set owner on $dir (icacls exit code: $LASTEXITCODE)" }
            & icacls $dir /reset /T /C /Q | Out-Null
            if ($LASTEXITCODE -ne 0) { throw "Error: Failed to reset ACLs on $dir (icacls exit code: $LASTEXITCODE)" }
-           & icacls $dir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "${account}:(OI)(CI)M" | Out-Null
+           & icacls $dir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*$($sids[$account]):(OI)(CI)M" | Out-Null
            if ($LASTEXITCODE -ne 0) { throw "Error: Failed to apply ACLs on $dir (icacls exit code: $LASTEXITCODE)" }
        }
    }
    ```
-   Verify with two accounts that each can read and write only its own directories. Linux `systemd-tmpfiles` `d` lines do not reset existing per-account ownership recursively.
+   If the step fails partway, the affected directory may be accessible only to `SYSTEM` and `Administrators`. Keep the host out of the queue, fix the cause, and rerun the full list. Verify with two accounts that each can read and write only its own directories before accepting jobs. Linux `systemd-tmpfiles` `d` lines do not reset existing per-account ownership recursively.
 
 > [!WARNING]
 > **The cache directory must already exist and be writable by the Worker**
@@ -515,7 +532,7 @@ Setting `cache_packages_path` in `rezconfig.py` does not cache every package aut
      # Windows:
      rez-env htoa==6.3.3.0 --pkg-cache-mode sync -- cmd /c exit 0
 
-     # Clean expired or over-quota cached variants
+     # Clean cached variants that are expired, stalled, or pending deletion (does not enforce a size limit)
      rez-pkg-cache --clean
      ```
 
@@ -541,7 +558,7 @@ Setting `cache_packages_path` in `rezconfig.py` does not cache every package aut
     │
 [ Dispatcher / Target Farm Node ]
     │
-    ├─ 3. Scene asset path mapping handled by farm adapter (X:/proj <-> /mnt/x/proj)
+    ├─ 3. Scene asset path mapping handled by farm adapter (X:/proj -> /mnt/x/proj; /mnt/x/proj -> //nas/share/proj)
     │
     ├─ 4. Resolve a target-platform .rxt on the target OS (linux_env.rxt or windows_env.rxt, optionally pre-resolved by Dispatcher):
     │     rez-env houdini==20.5.278 htoa==6.3.3.0 studio_pipeline==1.2.0 --time <SUBMIT_EPOCH> --no-local -o <TARGET_ENV_RXT>

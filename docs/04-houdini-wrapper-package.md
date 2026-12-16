@@ -108,6 +108,7 @@ def commands():
      - **Deployment creates and hardens the parent directory**: Windows `setup_client.ps1 -FarmNode` creates `C:\farm-prefs` and Linux systemd `CacheDirectory=` or `systemd-tmpfiles` creates `/var/cache/farm-prefs`, writable only by `SYSTEM`/`root`, administrators, and the Worker identity (see [02 Section 2](02-client-and-render-farm-deployment.md)). Never use shared locations such as `C:\temp` or `/var/tmp` where any user can pre-populate files.
      - **Version subdirectory**: Whether `houdini/__HVER__` is auto-created by Houdini on first launch has not yet been confirmed on all farm targets (verified on Windows Houdini 21.0; if a target build does not create it, pre-create e.g. `houdini/20.5` during deployment).
      - **Scope limit**: Concurrent tasks of the same Houdini version on the same node share this directory; per-task isolation must be handled by the dispatcher if required.
+   - **Switching back to workstation**: The Wrapper does not clear an inherited `HOUDINI_USER_PREF_DIR`. If a launcher, nested context, or Python API call reuses a farm-mode environment with `STUDIO_FARM_NODE` unset or `0`, Houdini keeps using the farm directory. Start workstation sessions from a clean environment, not from a farm-mode shell.
 4. **Omit `dsolib` and `LD_LIBRARY_PATH`**:
    - Windows `custom/houdini/dsolib` contains HDK static `.lib` files for C++ compilation, not runtime DLLs.
    - Linux Houdini binaries embed ELF `RPATH` and must not have `LD_LIBRARY_PATH` prepended globally.

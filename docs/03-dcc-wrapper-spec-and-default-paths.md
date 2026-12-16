@@ -10,7 +10,7 @@ Rez repositories typically contain two distinct package categories:
 1. **Self-contained / Payload Packages**:
    Source files, plugins, and compiled binaries are stored directly inside the central NAS package repository (for example Arnold HtoA and Maya-USD covered later).
 2. **Wrapper Packages**:
-   The package directory contains **only a single `package.py`** with none of the large application binaries. Its job is to act as a pointer and translator: locate the commercial DCC already installed at the host's default local path and configure its required environment variables.
+   The package directory contains **a lightweight `package.py` and, where needed, small launcher scripts** (such as the Nuke shims in [06](06-nuke-wrapper-package.md)), with none of the large application binaries. Its job is to act as a pointer and translator: locate the commercial DCC already installed at the host's default local path and configure its required environment variables.
 
 ### Three Decisive Reasons for Wrappers:
 * **Storage footprint and network bandwidth**: Maya, Houdini, and Nuke each take 5 GB–20 GB. Storing them on the NAS wastes storage and saturates the network whenever dozens of workstations or farm nodes start concurrently.

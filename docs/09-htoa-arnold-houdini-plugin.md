@@ -111,7 +111,7 @@ def commands():
 ### 1. `HOUDINI_PATH` Stacking (Wrapper + Payload Coexistence)
 In [04-houdini-wrapper-package](04-houdini-wrapper-package.md), the Houdini Wrapper sets `env.HOUDINI_PATH = "&"`.
 When both `houdini==20.5.278` and `htoa==6.3.3.0` are resolved together:
-* The resulting variable becomes:
+* The resulting variable becomes (manual-test default; formal deployments start with `//nas/share/rez-system`, or the local cache path on a cache hit):
   `X:/rez-system/packages/htoa/6.3.3.0/platform-windows/houdini==20.5.278;&`
 * The trailing `&` preserves Houdini's built-in nodes while `{root}` prioritizes Arnold nodes and shaders.
 

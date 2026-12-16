@@ -168,27 +168,43 @@ Even though appending at the tail works technically, treating released packages 
 > Importing `pxr` or `mayaUsd` before `initialize()` on Windows raises `ImportError: DLL load failed` because the `.mod` DLL directories are not registered yet. Always initialize Maya standalone first.
 
 ### 1. Verify Module Relocation (Confirm Central/Cache Path, Never Local Default Install)
-Verify via `mayapy` that `cmds.getModulePath(moduleName='MayaUSD')` returns the central NAS (`X:/...` or `/mnt/x/...`) or local cache (`C:/rez-cache/...` or `/var/cache/rez/...`) rather than `C:/Program Files/...` or `/usr/autodesk/...`:
+Verify via `mayapy` that `cmds.getModulePath(moduleName='MayaUSD')` is inside `REZ_MAYA_USD_ROOT`, the Variant directory Rez resolved (central NAS or local cache), rather than `C:/Program Files/...` or `/usr/autodesk/...`. Use script files for both checks, because Windows `cmd` breaks multi-line `mayapy -c` arguments.
 
-```bash
-rez-env maya==2024 maya_usd==0.28.0 -- mayapy -c "
+Save as `verify_module.py`:
+
+```python
+import os
 import maya.standalone
 maya.standalone.initialize()
 import maya.cmds as cmds
 
 mod_path = cmds.getModulePath(moduleName='MayaUSD')
 print('MayaUSD Module Path:', mod_path)
-assert 'Program Files' not in mod_path and '/usr/autodesk' not in mod_path, 'Error: module path still points to local install instead of Rez repo!'
+if not mod_path:
+    raise SystemExit('Error: MayaUSD module not found!')
+
+def normalize(path):
+    return os.path.normcase(os.path.realpath(path))
+
+variant_root = os.environ['REZ_MAYA_USD_ROOT']
+if not normalize(mod_path).startswith(normalize(variant_root) + os.sep):
+    raise SystemExit(f'Error: module path is outside the resolved Rez Variant: {variant_root}')
 print('Module relative path relocation verified!')
-"
+```
+
+Run it from the directory containing the script (same command on Windows and Linux):
+
+```bash
+rez-env maya==2024 maya_usd==0.28.0 -- mayapy verify_module.py
 ```
 
 ### 2. Plugin & DAG Hierarchy Verification (Transform + Proxy Shape)
 
 Creating `mayaUsdProxyShape` directly without a parent creates an implicit `transform1`. Always create an explicit parent `transform` node when testing UFE stage binding:
 
-```bash
-rez-env maya==2024 maya_usd==0.28.0 -- mayapy -c "
+Save as `verify_stage.py`:
+
+```python
 import maya.standalone
 maya.standalone.initialize()
 import maya.cmds as cmds
@@ -205,13 +221,18 @@ print('USD Proxy Shape created:', shapeNode)
 # (C) Verify Python UFE and USD Stage access
 import mayaUsd.ufe
 stage = mayaUsd.ufe.getStage('|testUsdStage|testUsdStageShape')
+if not stage:
+    raise SystemExit('Error: UFE returned no valid USD stage!')
 print('UFE Stage acquired:', stage)
-"
+```
+
+```bash
+rez-env maya==2024 maya_usd==0.28.0 -- mayapy verify_stage.py
 ```
 
 Expected output:
 ```text
-# Windows expected path (Linux equivalent: /mnt/x/rez-system/packages/maya_usd/0.28.0/platform-linux/maya==2024/mayausd/MayaUSD/plugin/adsk)
+# Windows manual-test path; formal deployments show //nas/share/rez-system/... or the local cache (Linux equivalent: /mnt/x/rez-system/packages/maya_usd/0.28.0/platform-linux/maya==2024/mayausd/MayaUSD/plugin/adsk)
 MayaUSD Module Path: X:/rez-system/packages/maya_usd/0.28.0/platform-windows/maya==2024/mayausd/MayaUSD/plugin/adsk
 Module relative path relocation verified!
 Maya-USD plugin loaded! Version: 0.28.0
