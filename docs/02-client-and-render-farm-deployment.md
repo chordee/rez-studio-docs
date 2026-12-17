@@ -95,16 +95,21 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 
 # Require full local paths: $ClientDir is written to the Machine Path, and .NET and PowerShell can resolve
 # relative paths (including C:dir) against different directories, which would defeat the nesting check below
-$pathsToValidate = if ($FarmNode) { @($ClientDir, $CacheDir, $FarmPrefsDir) } else { @($ClientDir) }
-foreach ($dir in $pathsToValidate) {
-    if ($dir -notmatch '^[A-Za-z]:[\\/]+[^\\/]') {
-        throw "Error: Local directory parameters must be full local paths such as C:\rez-client (not a drive root): $dir"
+# Normalizing also drops trailing backslashes: PowerShell 5.1 passes "D:\Farm Cache\" to icacls with the closing quote escaped
+function Resolve-LocalDir([string]$Dir) {
+    # Check the raw value first: GetFullPath would turn a relative path into an absolute one
+    if ($Dir -notmatch '^[A-Za-z]:[\\/]') {
+        throw "Error: Local directories must be full local paths such as C:\rez-client: $Dir"
     }
+    $full = [IO.Path]::GetFullPath($Dir).TrimEnd("\")
+    if ($full -notmatch '\\') { throw "Error: A drive root cannot be used as a local directory: $Dir" }
+    return $full
 }
-# PowerShell 5.1 passes "D:\Farm Cache\" to icacls with the closing quote escaped, so drop trailing backslashes
-$ClientDir = $ClientDir.TrimEnd("\")
-$CacheDir = $CacheDir.TrimEnd("\")
-$FarmPrefsDir = $FarmPrefsDir.TrimEnd("\")
+$ClientDir = Resolve-LocalDir $ClientDir
+if ($FarmNode) {
+    $CacheDir = Resolve-LocalDir $CacheDir
+    $FarmPrefsDir = Resolve-LocalDir $FarmPrefsDir
+}
 
 # Farm nodes must specify the Worker identity or -PerAccountFarm: if the cache dir exists but is unwritable by the Worker, rez-env fails (exit 1)
 if ($PerAccountFarm -and -not $FarmNode) {
@@ -118,7 +123,7 @@ if ($FarmNode) {
         throw "Error: -FarmNode requires either -WorkerAccount specifying the Deadline Worker logon identity (domain service account, gMSA, or LocalSystem), or -PerAccountFarm if jobs run as individual submitters."
     }
     # $ClientDir is hardened recursively, so identical or nested directories would overwrite each other's ACLs
-    $farmPaths = @($ClientDir, $CacheDir, $FarmPrefsDir) | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd("\") + "\" }
+    $farmPaths = @($ClientDir, $CacheDir, $FarmPrefsDir) | ForEach-Object { "$_\" }
     foreach ($i in 0..2) {
         foreach ($j in 0..2) {
             if ($i -ne $j -and $farmPaths[$i].StartsWith($farmPaths[$j], [StringComparison]::OrdinalIgnoreCase)) {
@@ -141,15 +146,17 @@ $sidUsers = "*S-1-5-32-545"
 # /inheritance:r only removes inherited ACEs and /grant:r only replaces grants for the named SIDs, leaving any pre-existing explicit ACEs (e.g. Users write) intact.
 # Therefore take ownership as Administrators first, run /reset to wipe all explicit ACEs, and then apply the allow-list.
 # -Recurse applies owner and reset to the whole tree (/T); without it, only $Path itself is changed.
-# icacls /T follows junctions and symlinks (even with /L) and would change files outside the tree, so refuse them first.
+# icacls /T follows junctions and symlinks (even with /L) and would change files outside the tree; without /T, a linked
+# $Path would leave the real directory unprotected. Refuse both first.
 function Set-AllowListAcl([string]$Path, [string[]]$Grants, [switch]$Recurse) {
     $treeArgs = @()
+    $items = @(Get-Item -LiteralPath $Path -Force)
     if ($Recurse) {
         $treeArgs = @("/T")
-        $link = @(Get-Item -LiteralPath $Path -Force) + @(Get-ChildItem -LiteralPath $Path -Recurse -Force -Attributes ReparsePoint) |
-            Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1
-        if ($link) { throw "Error: Refusing to change ACLs through a junction or symlink: $($link.FullName)" }
+        $items += @(Get-ChildItem -LiteralPath $Path -Recurse -Force -Attributes ReparsePoint)
     }
+    $link = $items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1
+    if ($link) { throw "Error: Refusing to change ACLs through a junction or symlink: $($link.FullName)" }
     & icacls $Path /setowner $sidAdministrators @treeArgs /C /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Error: Failed to set owner on $Path (icacls exit code: $LASTEXITCODE)" }
     & icacls $Path /reset @treeArgs /C /Q | Out-Null
@@ -490,14 +497,20 @@ If jobs execute as individual submitters ("run as submitter"), give each account
    # <- EDIT THIS: always list every account that executes farm jobs (DOMAIN\name form), even when repairing only one;
    # a partial list bypasses the duplicate check below
    $accounts = @("STUDIO\alice", "STUDIO\bob")
-   $roots = @{ cache = $CacheDir; prefs = $FarmPrefsDir }
-   foreach ($root in $roots.Values) {
-       if ($root -notmatch '^[A-Za-z]:[\\/]') {
-           throw "Error: CacheDir and FarmPrefsDir must be full local paths such as C:\rez-cache: $root"
+   function Resolve-LocalDir([string]$Dir) {
+       # Check the raw value first: GetFullPath would turn a relative path into an absolute one
+       if ($Dir -notmatch '^[A-Za-z]:[\\/]') {
+           throw "Error: Local directories must be full local paths such as C:\rez-client: $Dir"
        }
+       $full = [IO.Path]::GetFullPath($Dir).TrimEnd("\")
+       if ($full -notmatch '\\') { throw "Error: A drive root cannot be used as a local directory: $Dir" }
+       return $full
    }
-   $cachePath = [IO.Path]::GetFullPath($CacheDir).TrimEnd("\") + "\"
-   $prefsPath = [IO.Path]::GetFullPath($FarmPrefsDir).TrimEnd("\") + "\"
+   $CacheDir = Resolve-LocalDir $CacheDir
+   $FarmPrefsDir = Resolve-LocalDir $FarmPrefsDir
+   $roots = @{ cache = $CacheDir; prefs = $FarmPrefsDir }
+   $cachePath = "$CacheDir\"
+   $prefsPath = "$FarmPrefsDir\"
    if ($cachePath.StartsWith($prefsPath, [StringComparison]::OrdinalIgnoreCase) -or
        $prefsPath.StartsWith($cachePath, [StringComparison]::OrdinalIgnoreCase)) {
        throw "Error: CacheDir and FarmPrefsDir must be separate, non-nested directories."
@@ -550,12 +563,16 @@ If jobs execute as individual submitters ("run as submitter"), give each account
 
    Keep the host out of the queue on failure. A failed backup stops the script before any account tree changes. Discard the incomplete backup, fix the cause, and rerun the full list. If a later step fails, only `SYSTEM` and `Administrators` may still have access. Retain the completed backup from that run before retrying.
 
-   If the link check or backup fails because access is denied, administrators cannot read that path. Regain access from an elevated shell for the exact path named in the error, then rerun the full list; repeat if another path is reported. Do not add `/T`, which follows junctions. The next backup records these modified DACLs, not the original ones (the ownership step is not yet verified on live hosts).
+   If the link check or backup fails because access is denied, administrators cannot read that path. Regain access from an elevated shell for the exact path named in the error, then rerun the full list; repeat if another path is reported. Do not target a junction or make either command recursive (`/R`, `/T`). The next backup records these modified DACLs, not the original ones (the ownership step is not yet verified on live hosts).
 
    ```powershell
    $path = "C:\rez-cache\alice\locked"  # <- EDIT THIS: the path named in the error
-   & icacls $path /setowner "*S-1-5-32-544" /Q
-   & icacls $path /grant "*S-1-5-32-544:(OI)(CI)F" /Q
+   & takeown /F $path /A  # icacls /setowner cannot force a change of ownership
+   if ($LASTEXITCODE -ne 0) { throw "Error: Failed to take ownership of $path" }
+   # On a file, icacls silently ignores an (OI)(CI) grant
+   $rights = if (Test-Path -LiteralPath $path -PathType Container) { "(OI)(CI)F" } else { "F" }
+   & icacls $path /grant "*S-1-5-32-544:$rights" /Q
+   if ($LASTEXITCODE -ne 0) { throw "Error: Failed to grant Administrators access on $path" }
    ```
 
    To restore an affected tree, first confirm that the account still has the same SID and the previous permissions are safe. Set `$backupDir` to the directory printed by that run and `$CacheDir` to the original shared cache root. Run the following in an elevated shell for `alice`, replacing the account name as needed.
