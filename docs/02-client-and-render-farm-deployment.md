@@ -627,10 +627,12 @@ If jobs execute as individual submitters ("run as submitter"), give each account
    if ($LASTEXITCODE -ne 0) { throw "Error: Failed to take ownership of $path" }
    ```
 
-   If access to that item is still denied after taking ownership, grant Administrators access to it alone. Omit inheritance flags so the grant does not propagate to children.
+   If access to that item is still denied after taking ownership, grant Administrators access. On a directory, the inheritable grant also reaches children that still inherit permissions, so a large tree does not need one grant per item; it does not pass through junctions. Children owned by another account may still need `takeown` individually (not yet verified).
 
    ```powershell
-   & icacls $path /grant "*S-1-5-32-544:F" /Q
+   # On a file, icacls reports success but ignores an (OI)(CI) grant
+   $rights = if (Test-Path -LiteralPath $path -PathType Container) { "(OI)(CI)F" } else { "F" }
+   & icacls $path /grant "*S-1-5-32-544:$rights" /Q
    if ($LASTEXITCODE -ne 0) { throw "Error: Failed to grant Administrators access on $path" }
    ```
 
