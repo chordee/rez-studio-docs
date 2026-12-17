@@ -95,9 +95,10 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 
 # Require full local paths: $ClientDir is written to the Machine Path, and .NET and PowerShell can resolve
 # relative paths (including C:dir) against different directories, which would defeat the nesting check below
-foreach ($dir in @($ClientDir, $CacheDir, $FarmPrefsDir)) {
+$pathsToValidate = if ($FarmNode) { @($ClientDir, $CacheDir, $FarmPrefsDir) } else { @($ClientDir) }
+foreach ($dir in $pathsToValidate) {
     if ($dir -notmatch '^[A-Za-z]:[\\/]') {
-        throw "Error: -ClientDir, -CacheDir, and -FarmPrefsDir must be full local paths such as C:\rez-client: $dir"
+        throw "Error: Local directory parameters must be full local paths such as C:\rez-client: $dir"
     }
 }
 
@@ -473,9 +474,17 @@ If jobs execute as individual submitters ("run as submitter"), give each account
 3. **Always pass `-PerAccountFarm` on Windows, and maintain per-account ACLs separately**: Without the switch, `setup_client.ps1 -FarmNode` runs `icacls /reset /T` on `C:\rez-cache` and `C:\farm-prefs`, recursively replacing per-account ACLs with the single-Worker layout. With `-PerAccountFarm`, the script hardens only the two shared roots and leaves protected per-account subdirectories untouched, so no rerun can remove their access. This covers the upgrade cutover in [00](00-rez-installation-and-rollout.md), the permission repair in [07](07-environment-resolution-and-farm-verification.md), and a run that aborts on a Rez version mismatch. `-WorkerAccount` is rejected in this mode. A single run without the switch resets every per-account ACL. After running the setup script, create or repair the account directories with an elevated step such as the following while the host is not accepting jobs (not yet verified on live hosts):
    ```powershell
    $ErrorActionPreference = "Stop"
+   # <- EDIT THIS: match -CacheDir and -FarmPrefsDir passed to setup_client.ps1
+   $CacheDir = "C:\rez-cache"
+   $FarmPrefsDir = "C:\farm-prefs"
    # <- EDIT THIS: always list every account that executes farm jobs (DOMAIN\name form), even when repairing only one;
    # a partial list bypasses the duplicate check below
    $accounts = @("STUDIO\alice", "STUDIO\bob")
+   foreach ($root in @($CacheDir, $FarmPrefsDir)) {
+       if ($root -notmatch '^[A-Za-z]:[\\/]') {
+           throw "Error: CacheDir and FarmPrefsDir must be full local paths such as C:\rez-cache: $root"
+       }
+   }
    # Directories use the short name, so refuse duplicates before changing anything
    $duplicates = @($accounts | Group-Object { $_.Split("\")[-1] } | Where-Object Count -gt 1)
    if ($duplicates) { throw "Error: Duplicate short account names: $($duplicates.Name -join ', ')" }
@@ -486,10 +495,12 @@ If jobs execute as individual submitters ("run as submitter"), give each account
    }
    foreach ($account in $accounts) {
        $name = $account.Split("\")[-1]
-       foreach ($sub in @("rez-cache\$name", "farm-prefs\$name\maya", "farm-prefs\$name\nuke\temp")) {
-           New-Item -ItemType Directory -Force -Path "C:\$sub" | Out-Null
+       $userCache = Join-Path $CacheDir $name
+       $userPrefs = Join-Path $FarmPrefsDir $name
+       foreach ($dir in @($userCache, (Join-Path $userPrefs "maya"), (Join-Path $userPrefs "nuke\temp"))) {
+           New-Item -ItemType Directory -Force -Path $dir | Out-Null
        }
-       foreach ($dir in @("C:\rez-cache\$name", "C:\farm-prefs\$name")) {
+       foreach ($dir in @($userCache, $userPrefs)) {
            & icacls $dir /setowner "*S-1-5-32-544" /T /C /Q | Out-Null
            if ($LASTEXITCODE -ne 0) { throw "Error: Failed to set owner on $dir (icacls exit code: $LASTEXITCODE)" }
            & icacls $dir /reset /T /C /Q | Out-Null

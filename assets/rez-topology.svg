@@ -1,217 +1,216 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 860" width="100%" height="100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 904" width="100%" height="100%">
   <defs>
-    <!-- Marker definitions -->
-    <marker id="arrow-cyan" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse">
-      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#38bdf8" />
+    <!-- Wire markers -->
+    <marker id="arrow-nas" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto">
+      <path d="M 0 0 L 7 3.5 L 0 7 Z" fill="#9ca3af" />
     </marker>
-    <marker id="arrow-purple" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#c084fc" />
+    <marker id="arrow-cache" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto-start-reverse">
+      <path d="M 0 0 L 7 3.5 L 0 7 Z" fill="#38bdf8" />
     </marker>
-    <marker id="arrow-green" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#34d399" />
+    <marker id="arrow-dispatch" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto">
+      <path d="M 0 0 L 7 3.5 L 0 7 Z" fill="#4cc38a" />
     </marker>
-
-    <!-- Card gradients -->
-    <linearGradient id="bg-card" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1e2433" />
-      <stop offset="100%" stop-color="#151922" />
-    </linearGradient>
-    <linearGradient id="sub-card" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#283044" stop-opacity="0.85" />
-      <stop offset="100%" stop-color="#1c2230" stop-opacity="0.92" />
-    </linearGradient>
   </defs>
 
   <style>
-    .title { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-weight: 700; font-size: 18px; fill: #f8fafc; }
-    .subtitle { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 12px; fill: #94a3b8; }
-    .section-title { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-weight: 700; font-size: 14px; }
-    .sub-title { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-weight: 700; font-size: 12px; }
-    .badge-text { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10.5px; font-weight: 600; }
-    .code-text { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10.5px; fill: #e2e8f0; }
-    .comment-text { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 11px; fill: #94a3b8; }
-    .label { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 11.5px; font-weight: 600; }
-    .arrow-label { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 10.5px; font-weight: 500; fill: #cbd5e1; }
+    .title { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-weight: 600; font-size: 18px; fill: #ededed; }
+    .subtitle { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-weight: 400; font-size: 12px; fill: #a1a1a6; }
+    .section-title { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-weight: 600; font-size: 14px; fill: #ededed; }
+    .section-meta { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-weight: 400; font-size: 11px; fill: #8a8a91; }
+    .sub-title { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-weight: 500; font-size: 12px; fill: #ededed; }
+    .body-text { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-weight: 400; font-size: 11px; fill: #a1a1a6; }
+    .code-text { font-family: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 400; font-size: 11px; fill: #d4d4d8; }
+    .spec-text { font-family: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 400; font-size: 11px; fill: #a1a1a6; }
+    .wire-label { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-weight: 500; font-size: 11px; }
   </style>
 
-  <!-- Outer frame -->
-  <rect x="2" y="2" width="876" height="856" rx="16" fill="#0f172a" stroke="#334155" stroke-width="1.5" />
+  <!-- Canvas -->
+  <rect x="1" y="1" width="918" height="902" rx="16" fill="#141415" stroke="#262629" stroke-width="1" />
 
   <!-- ==================== HEADER ==================== -->
-  <text x="30" y="38" class="title">Rez Studio Topology &amp; Data Flow Architecture</text>
-  <rect x="756" y="18" width="94" height="24" rx="12" fill="#0c4a6e" stroke="#38bdf8" stroke-width="1" />
-  <text x="803" y="34" text-anchor="middle" class="badge-text" fill="#7dd3fc">Rez 3.5.0</text>
-  <text x="30" y="58" class="subtitle">Win/Linux Workstations + Win/Linux Hybrid Farm + DCC Wrappers + Payloads (HtoA, Maya-USD) + Memcached</text>
+  <text x="32" y="42" class="title">Rez Studio Topology &amp; Data Flow</text>
+  <text x="32" y="64" class="subtitle">Cross-platform package resolution for Windows/Linux workstations and hybrid render farms</text>
+  <rect x="796" y="24" width="92" height="24" rx="6" fill="#1d1d20" stroke="#2e2e33" stroke-width="1" />
+  <circle cx="810" cy="36" r="2.5" fill="#38bdf8" />
+  <text x="820" y="40" class="code-text">Rez 3.5.0</text>
+  <line x1="32" y1="80" x2="888" y2="80" stroke="#232327" stroke-width="1" />
 
   <!-- ==================== 1. TOP LEFT: CENTRAL NAS ==================== -->
-  <g transform="translate(30, 82)">
-    <rect width="516" height="172" rx="12" fill="url(#bg-card)" stroke="#a855f7" stroke-width="1.5" />
-    <rect x="14" y="13" width="6" height="16" rx="2" fill="#c084fc" />
-    <text x="28" y="26" class="section-title" fill="#e9d5ff">Central NAS Storage (Read-Only for Workstations &amp; Farm)</text>
+  <g transform="translate(32, 96)">
+    <rect width="540" height="184" rx="12" fill="#19191b" stroke="#2c2c30" stroke-width="1" />
+    <text x="16" y="28" class="section-title">Central NAS Storage</text>
+    <text x="524" y="28" text-anchor="end" class="section-meta">Read-only for clients &amp; farm</text>
 
-    <rect x="14" y="38" width="488" height="22" rx="4" fill="#1e1b4b" stroke="#6b21a8" />
-    <text x="24" y="53" class="badge-text" fill="#d8b4fe">Win: \\nas\share\rez-system  |  Linux: /mnt/x/rez-system</text>
+    <rect x="16" y="40" width="508" height="28" rx="6" fill="#141416" stroke="#2a2a2f" stroke-width="1" />
+    <text x="28" y="58" class="spec-text">Win: \\nas\share\rez-system  |  Linux: /mnt/x/rez-system</text>
 
-    <!-- NAS Sub-card 1: Config & Installers -->
-    <g transform="translate(14, 70)">
-      <rect width="238" height="88" rx="8" fill="url(#sub-card)" stroke="#475569" stroke-width="1" />
-      <rect x="10" y="12" width="4" height="14" rx="1.5" fill="#c084fc" />
-      <text x="20" y="23" class="sub-title" fill="#f8fafc">config/ &amp; installers/</text>
-      <text x="12" y="43" class="comment-text">• config/rezconfig.py (ASCII-only)</text>
-      <text x="12" y="60" class="comment-text">• installers/rez-3.5.0.zip (SHA-256)</text>
-      <text x="12" y="77" class="comment-text">• packages_path &amp; cache settings</text>
+    <g transform="translate(16, 80)">
+      <rect width="248" height="88" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="22" class="sub-title">config/ &amp; installers/</text>
+      <text x="12" y="42" class="code-text">config/rezconfig.py (ASCII-only)</text>
+      <text x="12" y="58" class="code-text">installers/rez-3.5.0.zip (SHA-256)</text>
+      <text x="12" y="74" class="body-text">packages_path &amp; cache settings</text>
     </g>
 
-    <!-- NAS Sub-card 2: Packages -->
-    <g transform="translate(264, 70)">
-      <rect width="238" height="88" rx="8" fill="url(#sub-card)" stroke="#475569" stroke-width="1" />
-      <rect x="10" y="12" width="4" height="14" rx="1.5" fill="#c084fc" />
-      <text x="20" y="23" class="sub-title" fill="#f8fafc">packages/ (Production Repo)</text>
-      <text x="12" y="43" class="comment-text">• Wrappers: houdini, maya, nuke</text>
-      <text x="12" y="60" class="comment-text">• Payloads: htoa, maya_usd (cachable)</text>
-      <text x="12" y="77" class="comment-text">• Variants: platform-windows / linux</text>
+    <g transform="translate(276, 80)">
+      <rect width="248" height="88" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="22" class="sub-title">packages/ (Production repo)</text>
+      <text x="12" y="42" class="body-text">Wrappers: houdini, maya, nuke</text>
+      <text x="12" y="58" class="body-text">Payloads: htoa, maya_usd (cachable)</text>
+      <text x="12" y="74" class="body-text">Variants: platform-windows / linux</text>
     </g>
   </g>
 
   <!-- ==================== 2. TOP RIGHT: MEMCACHED ==================== -->
-  <g transform="translate(566, 82)">
-    <rect width="284" height="172" rx="12" fill="url(#bg-card)" stroke="#38bdf8" stroke-width="1.5" />
-    <circle cx="20" cy="21" r="8" fill="#0369a1" />
-    <circle cx="20" cy="21" r="3.5" fill="#38bdf8" />
-    <text x="34" y="26" class="section-title" fill="#38bdf8">Memcached Resolve Cache</text>
+  <g transform="translate(588, 96)">
+    <rect width="300" height="184" rx="12" fill="#19191b" stroke="#2c2c30" stroke-width="1" />
+    <text x="16" y="28" class="section-title">Memcached Resolve Cache</text>
+    <text x="284" y="28" text-anchor="end" class="section-meta">Internal LAN</text>
 
-    <rect x="14" y="38" width="256" height="22" rx="4" fill="#0c4a6e" stroke="#0284c7" />
-    <text x="24" y="53" class="badge-text" fill="#bae6fd">192.168.0.221:11211</text>
+    <rect x="16" y="40" width="268" height="28" rx="6" fill="#141416" stroke="#2a2a2f" stroke-width="1" />
+    <text x="28" y="58" class="spec-text">192.168.0.221:11211</text>
 
-    <g transform="translate(14, 70)">
-      <rect width="256" height="88" rx="8" fill="url(#sub-card)" stroke="#475569" stroke-width="1" />
-      <rect x="10" y="12" width="4" height="14" rx="1.5" fill="#38bdf8" />
-      <text x="20" y="23" class="sub-title" fill="#f8fafc">Caching &amp; Security Boundary</text>
-      <text x="12" y="43" class="comment-text">• resolve_caching (resolved contexts)</text>
-      <text x="12" y="60" class="comment-text">• cache_package_files &amp; cache_listdir</text>
-      <text x="12" y="77" class="comment-text">• Failover to NAS; internal LAN only</text>
+    <g transform="translate(16, 80)">
+      <rect width="268" height="88" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="22" class="sub-title">Caching &amp; security boundary</text>
+      <text x="12" y="42" class="code-text">resolve_caching (resolved contexts)</text>
+      <text x="12" y="58" class="code-text">cache_package_files &amp; cache_listdir</text>
+      <text x="12" y="74" class="body-text">Failover to NAS; internal LAN only</text>
     </g>
   </g>
 
   <!-- ==================== MIDDLE ROUTING BUS ==================== -->
-  <!-- Purple bus: NAS -> Workstations & Farm (solid, read-only fetch) -->
-  <path d="M 288 254 L 288 284" stroke="#a855f7" stroke-width="2" />
-  <path d="M 288 284 L 185 284 L 185 350" fill="none" stroke="#a855f7" stroke-width="2" marker-end="url(#arrow-purple)" />
-  <path d="M 288 284 L 605 284 L 605 350" fill="none" stroke="#a855f7" stroke-width="2" marker-end="url(#arrow-purple)" />
-  <rect x="234" y="273" width="322" height="22" rx="4" fill="#0f172a" stroke="#4c1d95" />
-  <text x="395" y="288" text-anchor="middle" class="arrow-label">Read-only packages &amp; config (Win: UNC / Linux: /mnt/x)</text>
+  <!-- NAS read-only wire -->
+  <path d="M 300 284 L 300 308" fill="none" stroke="#9ca3af" stroke-width="1.75" />
+  <path d="M 300 308 L 180 308 L 180 367" fill="none" stroke="#9ca3af" stroke-width="1.75" marker-end="url(#arrow-nas)" />
+  <path d="M 300 308 L 612 308 L 612 367" fill="none" stroke="#9ca3af" stroke-width="1.75" marker-end="url(#arrow-nas)" />
+  <rect x="236" y="296" width="320" height="24" rx="6" fill="#141415" stroke="#3a3a42" stroke-width="1" />
+  <text x="396" y="312" text-anchor="middle" class="wire-label" fill="#d4d4d8">Read-only packages &amp; config (UNC / /mnt/x)</text>
 
-  <!-- Crossing mask for clean bridge -->
-  <rect x="599" y="317" width="12" height="6" fill="#0f172a" />
+  <!-- Crossing bridge mask -->
+  <rect x="606" y="344" width="12" height="8" fill="#141415" />
 
-  <!-- Cyan bus: Workstations & Farm <-> Memcached (dashed, bidirectional cache) -->
-  <path d="M 708 260 L 708 350" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#arrow-cyan)" marker-end="url(#arrow-cyan)" />
-  <path d="M 708 320 L 275 320 L 275 350" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrow-cyan)" />
-  <rect x="336" y="309" width="252" height="22" rx="4" fill="#0f172a" stroke="#075985" />
-  <text x="462" y="324" text-anchor="middle" class="arrow-label">Cache lookup &amp; store (read NAS on miss)</text>
+  <!-- Memcached cache lookup wire -->
+  <path d="M 740 288 L 740 367" fill="none" stroke="#38bdf8" stroke-width="1.75" stroke-dasharray="5 3" marker-start="url(#arrow-cache)" marker-end="url(#arrow-cache)" />
+  <path d="M 740 348 L 304 348 L 304 367" fill="none" stroke="#38bdf8" stroke-width="1.75" stroke-dasharray="5 3" marker-end="url(#arrow-cache)" />
+  <rect x="334" y="336" width="248" height="24" rx="6" fill="#141415" stroke="#1e4e68" stroke-width="1" />
+  <text x="458" y="352" text-anchor="middle" class="wire-label" fill="#bae6fd">Cache lookup &amp; store (NAS on miss)</text>
 
   <!-- ==================== 3. BOTTOM LEFT: ARTIST WORKSTATIONS ==================== -->
-  <g transform="translate(30, 356)">
-    <rect width="396" height="420" rx="12" fill="url(#bg-card)" stroke="#10b981" stroke-width="1.5" />
-    <rect x="14" y="13" width="6" height="16" rx="2" fill="#34d399" />
-    <text x="28" y="26" class="section-title" fill="#a7f3d0">Windows / Linux Artist Workstations</text>
+  <g transform="translate(32, 376)">
+    <rect width="420" height="444" rx="12" fill="#19191b" stroke="#2c2c30" stroke-width="1" />
+    <text x="16" y="28" class="section-title">Windows / Linux Artist Workstations</text>
+    <text x="404" y="28" text-anchor="end" class="section-meta">Interactive</text>
 
-    <rect x="14" y="42" width="368" height="24" rx="4" fill="#064e3b" stroke="#059669" />
-    <text x="24" y="58" class="badge-text" fill="#6ee7b7">Win: C:\rez-client | Linux: /opt/rez-client (RO)</text>
+    <rect x="16" y="40" width="388" height="28" rx="6" fill="#141416" stroke="#2a2a2f" stroke-width="1" />
+    <text x="28" y="58" class="spec-text">Win: C:\rez-client  |  Linux: /opt/rez-client (RO)</text>
 
-    <!-- Block 1: Track A -->
-    <g transform="translate(14, 76)">
-      <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
-      <text x="12" y="20" class="sub-title" fill="#38bdf8">[Track A] venv/ (Rez Execution Core)</text>
-      <text x="12" y="38" class="comment-text">install.py isolated CLI: rez-env, rez-build, rez-config</text>
+    <g transform="translate(16, 80)">
+      <rect width="388" height="64" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="20" class="sub-title">Track A · venv/ (Rez execution core)</text>
+      <text x="12" y="38" class="body-text">install.py isolated CLI: rez-env, rez-build, rez-config</text>
       <text x="12" y="54" class="code-text">Win: venv\Scripts\rez  |  Linux: venv/bin/rez</text>
     </g>
 
-    <!-- Block 2: Track B -->
-    <g transform="translate(14, 148)">
-      <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
-      <text x="12" y="20" class="sub-title" fill="#fbbf24">[Track B] Personal packages/ (TD Only)</text>
-      <text x="12" y="38" class="comment-text">Enabled only for TD accounts with STUDIO_REZ_DEV=1</text>
+    <g transform="translate(16, 152)">
+      <rect width="388" height="64" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="20" class="sub-title">Track B · Personal packages/ (TD only)</text>
+      <text x="12" y="38" class="body-text">Enabled only for TD accounts with STUDIO_REZ_DEV=1</text>
       <text x="12" y="54" class="code-text">~/rez-client/packages (Win: %USERPROFILE%\...)</text>
     </g>
 
-    <!-- Block 3: Default DCCs -->
-    <g transform="translate(14, 220)">
-      <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
-      <text x="12" y="20" class="sub-title" fill="#f8fafc">Local Default DCC Install Paths</text>
+    <g transform="translate(16, 224)">
+      <rect width="388" height="64" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="20" class="sub-title">Local default DCC install paths</text>
       <text x="12" y="38" class="code-text">Win: C:\Program Files\Side Effects / Autodesk / Nuke</text>
       <text x="12" y="54" class="code-text">Linux: /opt/hfs..., /usr/autodesk, /usr/local/Nuke...</text>
     </g>
 
-    <!-- Block 4: Workstation Policy -->
-    <g transform="translate(14, 292)">
-      <rect width="368" height="52" rx="6" fill="url(#sub-card)" stroke="#334155" />
-      <text x="12" y="20" class="sub-title" fill="#6ee7b7">Workstation Isolation &amp; Security</text>
-      <text x="12" y="40" class="comment-text">Local package cache disabled; user DCC prefs preserved</text>
+    <g transform="translate(16, 296)">
+      <rect width="388" height="52" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="20" class="sub-title">Workstation isolation &amp; security</text>
+      <text x="12" y="38" class="body-text">Local package cache disabled; user DCC prefs preserved</text>
     </g>
 
-    <!-- Workflow Footer -->
-    <g transform="translate(14, 352)">
-      <rect width="368" height="54" rx="6" fill="#1e293b" stroke="#065f46" />
-      <rect x="10" y="11" width="4" height="13" rx="1.5" fill="#34d399" />
-      <text x="20" y="22" class="label" fill="#34d399">Workstation Launch &amp; Submission</text>
-      <text x="12" y="38" class="comment-text">Launcher triggers rez-env with exact requests (==)</text>
-      <text x="12" y="50" class="comment-text">Submitter exports package requests + timestamp lock</text>
+    <g transform="translate(16, 360)">
+      <rect width="388" height="68" rx="8" fill="#1d1d20" stroke="#2e2e33" stroke-width="1" />
+      <rect x="10" y="14" width="3" height="40" rx="1.5" fill="#4cc38a" />
+      <text x="22" y="22" class="sub-title">Workstation launch &amp; submission</text>
+      <text x="22" y="40" class="body-text">Launcher triggers rez-env with exact requests (==)</text>
+      <text x="22" y="56" class="body-text">Submitter exports package requests + timestamp lock</text>
     </g>
   </g>
 
   <!-- ==================== 4. BOTTOM RIGHT: RENDER FARM ==================== -->
-  <g transform="translate(454, 356)">
-    <rect width="396" height="420" rx="12" fill="url(#bg-card)" stroke="#f59e0b" stroke-width="1.5" />
-    <rect x="14" y="13" width="6" height="16" rx="2" fill="#fbbf24" />
-    <text x="28" y="26" class="section-title" fill="#fde68a">Windows / Linux Render Farm</text>
+  <g transform="translate(468, 376)">
+    <rect width="420" height="444" rx="12" fill="#19191b" stroke="#2c2c30" stroke-width="1" />
+    <text x="16" y="28" class="section-title">Windows / Linux Render Farm</text>
+    <text x="404" y="28" text-anchor="end" class="section-meta">Automated</text>
 
-    <rect x="14" y="42" width="368" height="24" rx="4" fill="#78350f" stroke="#d97706" />
-    <text x="24" y="58" class="badge-text" fill="#fcd34d">Win: C:\rez-client  |  Linux: /opt/rez-client</text>
+    <rect x="16" y="40" width="388" height="28" rx="6" fill="#141416" stroke="#2a2a2f" stroke-width="1" />
+    <text x="28" y="58" class="spec-text">Win: C:\rez-client  |  Linux: /opt/rez-client</text>
 
-    <!-- Block 1: Track A & Isolation -->
-    <g transform="translate(14, 76)">
-      <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
-      <text x="12" y="20" class="sub-title" fill="#38bdf8">[Track A] Local Rez Core &amp; Farm Flags</text>
+    <g transform="translate(16, 80)">
+      <rect width="388" height="64" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="20" class="sub-title">Track A · Local Rez core &amp; farm flags</text>
       <text x="12" y="38" class="code-text">REZ_DISABLE_HOME_CONFIG=1  +  --no-local</text>
-      <text x="12" y="54" class="comment-text">Cache &amp; pref isolation gated on STUDIO_FARM_NODE=1</text>
+      <text x="12" y="54" class="body-text">Cache &amp; pref isolation gated on STUDIO_FARM_NODE=1</text>
     </g>
 
-    <!-- Block 2: Local Cache -->
-    <g transform="translate(14, 148)">
-      <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
-      <text x="12" y="20" class="sub-title" fill="#fb7185">[High-Speed] Local Package Cache</text>
+    <g transform="translate(16, 152)">
+      <rect width="388" height="64" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="20" class="sub-title">Local package cache</text>
       <text x="12" y="38" class="code-text">Win: C:\rez-cache  |  Linux: /var/cache/rez</text>
-      <text x="12" y="54" class="comment-text">Caches cachable payloads (writable only by Worker)</text>
+      <text x="12" y="54" class="body-text">Caches cachable payloads (writable only by Worker)</text>
     </g>
 
-    <!-- Block 3: Farm Prefs -->
-    <g transform="translate(14, 220)">
-      <rect width="368" height="64" rx="6" fill="url(#sub-card)" stroke="#334155" />
-      <text x="12" y="20" class="sub-title" fill="#c084fc">[Isolation] DCC Farm Prefs</text>
+    <g transform="translate(16, 224)">
+      <rect width="388" height="64" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="20" class="sub-title">DCC farm preference isolation</text>
       <text x="12" y="38" class="code-text">Win: C:\farm-prefs  |  Linux: /var/cache/farm-prefs</text>
-      <text x="12" y="54" class="comment-text">Houdini / Maya (APP+ENV) / Nuke shim scoped HOME</text>
+      <text x="12" y="54" class="body-text">Houdini / Maya (APP+ENV) / Nuke shim scoped HOME</text>
     </g>
 
-    <!-- Block 4: Node DCCs -->
-    <g transform="translate(14, 292)">
-      <rect width="368" height="52" rx="6" fill="url(#sub-card)" stroke="#334155" />
-      <text x="12" y="20" class="sub-title" fill="#f8fafc">Node Default DCC Install Paths</text>
-      <text x="12" y="40" class="code-text">Win: C:\Program Files | Linux: /opt, /usr/autodesk</text>
+    <g transform="translate(16, 296)">
+      <rect width="388" height="52" rx="8" fill="#212124" stroke="#2e2e33" stroke-width="1" />
+      <text x="12" y="20" class="sub-title">Node default DCC install paths</text>
+      <text x="12" y="38" class="code-text">Win: C:\Program Files  |  Linux: /opt, /usr/autodesk</text>
     </g>
 
-    <!-- Workflow Footer -->
-    <g transform="translate(14, 352)">
-      <rect width="368" height="54" rx="6" fill="#1e293b" stroke="#92400e" />
-      <rect x="10" y="11" width="4" height="13" rx="1.5" fill="#fbbf24" />
-      <text x="20" y="22" class="label" fill="#fbbf24">Farm Execution Flow</text>
-      <text x="12" y="38" class="code-text">rez-env -i target_job.rxt -- &lt;render_cmd&gt;</text>
-      <text x="12" y="50" class="comment-text">Loads target-platform resolved Context (.rxt)</text>
+    <g transform="translate(16, 360)">
+      <rect width="388" height="68" rx="8" fill="#1d1d20" stroke="#2e2e33" stroke-width="1" />
+      <rect x="10" y="14" width="3" height="40" rx="1.5" fill="#4cc38a" />
+      <text x="22" y="22" class="sub-title">Farm execution flow</text>
+      <text x="22" y="40" class="code-text">rez-env -i target_job.rxt -- &lt;render_cmd&gt;</text>
+      <text x="22" y="56" class="body-text">Loads target-platform resolved Context (.rxt)</text>
     </g>
   </g>
 
-  <!-- ==================== BOTTOM SUBMISSION FLOW ==================== -->
-  <path d="M 228 776 L 228 814 L 652 814 L 652 782" fill="none" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow-green)" />
-  <rect x="240" y="802" width="400" height="24" rx="4" fill="#0f172a" stroke="#065f46" />
-  <text x="440" y="818" text-anchor="middle" class="arrow-label">Cross-platform dispatch: package requests + timestamp (resolved on target OS)</text>
+  <!-- ==================== BOTTOM DISPATCH LOOP ==================== -->
+  <path d="M 240 824 L 240 856 L 680 856 L 680 828" fill="none" stroke="#4cc38a" stroke-width="1.75" marker-end="url(#arrow-dispatch)" />
+  <rect x="262" y="844" width="396" height="24" rx="6" fill="#141415" stroke="#264d3b" stroke-width="1" />
+  <text x="460" y="860" text-anchor="middle" class="wire-label" fill="#bbf7d0">Cross-platform dispatch: requests + timestamp (resolved on target OS)</text>
+
+  <!-- ==================== NODE-PORT TERMINALS ==================== -->
+  <g id="node-ports">
+    <!-- Top card outlets -->
+    <circle cx="300" cy="280" r="4" fill="#141415" stroke="#9ca3af" stroke-width="1.5" />
+    <circle cx="300" cy="280" r="1.75" fill="#9ca3af" />
+    <circle cx="740" cy="280" r="4" fill="#141415" stroke="#38bdf8" stroke-width="1.5" />
+    <circle cx="740" cy="280" r="1.75" fill="#38bdf8" />
+    <!-- Bottom card inlets -->
+    <circle cx="180" cy="376" r="4" fill="#141415" stroke="#9ca3af" stroke-width="1.5" />
+    <circle cx="180" cy="376" r="1.75" fill="#9ca3af" />
+    <circle cx="304" cy="376" r="4" fill="#141415" stroke="#38bdf8" stroke-width="1.5" />
+    <circle cx="304" cy="376" r="1.75" fill="#38bdf8" />
+    <circle cx="612" cy="376" r="4" fill="#141415" stroke="#9ca3af" stroke-width="1.5" />
+    <circle cx="612" cy="376" r="1.75" fill="#9ca3af" />
+    <circle cx="740" cy="376" r="4" fill="#141415" stroke="#38bdf8" stroke-width="1.5" />
+    <circle cx="740" cy="376" r="1.75" fill="#38bdf8" />
+    <!-- Bottom dispatch terminals -->
+    <circle cx="240" cy="820" r="4" fill="#141415" stroke="#4cc38a" stroke-width="1.5" />
+    <circle cx="240" cy="820" r="1.75" fill="#4cc38a" />
+    <circle cx="680" cy="820" r="4" fill="#141415" stroke="#4cc38a" stroke-width="1.5" />
+    <circle cx="680" cy="820" r="1.75" fill="#4cc38a" />
+  </g>
 </svg>
