@@ -61,6 +61,8 @@ Regular artist accounts do not set `STUDIO_REZ_DEV`. Only Pipeline TDs who need 
 > With a standard `pip` install into a virtual environment, if an artist enters a `rez-env` subshell where a plugin (such as HtoA or an in-house tool) modifies `PYTHONPATH`, those paths leak into the Python interpreter of subsequent `rez` commands invoked in the same shell, causing library collisions and crashes. `install.py` builds isolated CLI wrappers (`-E`) with an independent `sys.path`.
 > The script below downloads the pinned Rez 3.5.0 official Release Asset, verifies SHA-256 before extraction (see [00 Section 1](00-rez-installation-and-rollout.md)), and runs `install.py`; if any other version of Rez already exists at the destination, it aborts rather than overwriting. Only Python 3.8 through 3.13 (listed in official classifiers) is accepted; 3.14 has not yet been validated for this rollout.
 
+Before Windows setup, per-account repair or recovery, drain running jobs and stop processes that can write to the affected trees. Keep other users from changing these paths until verification is complete. The link checks run before the changes and cannot prevent a concurrent path replacement.
+
 ```powershell
 # setup_client.ps1 - Shared local Rez install script for Windows workstations & farm nodes (PowerShell 5.1 and 7+)
 # Must run as Administrator; installation and environment variables are Machine-scoped and shared by all users
@@ -105,6 +107,33 @@ function Resolve-LocalDir([string]$Dir) {
     if ($full -notmatch '\\') { throw "Error: A drive root cannot be used as a local directory: $Dir" }
     return $full
 }
+
+# Check each component before descending. Only a missing path is safe to create.
+function Test-LocalPath([string]$Path, [switch]$Recurse) {
+    $current = [IO.Path]::GetPathRoot($Path)
+    foreach ($part in $Path.Substring($current.Length).Split("\")) {
+        $current = [IO.Path]::Combine($current, $part)
+        try { $attrs = [IO.File]::GetAttributes($current) }
+        catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $false }
+        if ($attrs -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Error: Junction or symlink found at $current"
+        }
+    }
+    if ($Recurse) {
+        $pending = [Collections.Generic.Stack[string]]::new()
+        $pending.Push($Path)
+        while ($pending.Count) {
+            foreach ($item in (Get-ChildItem -LiteralPath $pending.Pop() -Force -ErrorAction Stop)) {
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw "Error: Junction or symlink found at $($item.FullName)"
+                }
+                if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+            }
+        }
+    }
+    return $true
+}
+
 $ClientDir = Resolve-LocalDir $ClientDir
 if ($FarmNode) {
     $CacheDir = Resolve-LocalDir $CacheDir
@@ -146,20 +175,12 @@ $sidUsers = "*S-1-5-32-545"
 # /inheritance:r only removes inherited ACEs and /grant:r only replaces grants for the named SIDs, leaving any pre-existing explicit ACEs (e.g. Users write) intact.
 # Therefore take ownership as Administrators first, run /reset to wipe all explicit ACEs, and then apply the allow-list.
 # -Recurse applies owner and reset to the whole tree (/T); without it, only $Path itself is changed.
-# icacls /T follows junctions and symlinks (even with /L) and would change files outside the tree; without /T, a linked
-# $Path would leave the real directory unprotected. Refuse both first.
 function Set-AllowListAcl([string]$Path, [string[]]$Grants, [switch]$Recurse) {
     $treeArgs = @()
-    $items = @(Get-Item -LiteralPath $Path -Force)
-    if ($Recurse) {
-        $treeArgs = @("/T")
-        $items += @(Get-ChildItem -LiteralPath $Path -Recurse -Force -Attributes ReparsePoint)
-    }
-    $link = $items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1
-    if ($link) { throw "Error: Refusing to change ACLs through a junction or symlink: $($link.FullName)" }
-    & icacls $Path /setowner $sidAdministrators @treeArgs /C /Q | Out-Null
+    if ($Recurse) { $treeArgs = @("/T") }
+    & icacls $Path /setowner $sidAdministrators @treeArgs /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Error: Failed to set owner on $Path (icacls exit code: $LASTEXITCODE)" }
-    & icacls $Path /reset @treeArgs /C /Q | Out-Null
+    & icacls $Path /reset @treeArgs /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Error: Failed to reset ACLs on $Path (icacls exit code: $LASTEXITCODE)" }
     & icacls $Path /inheritance:r /grant:r @Grants | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Error: Failed to apply ACLs on $Path (icacls exit code: $LASTEXITCODE)" }
@@ -230,6 +251,13 @@ $installDir = "$ClientDir\venv"
 $rezBinDir = "$installDir\Scripts\rez"
 $rezExe = "$rezBinDir\rez.exe"
 
+# Check every affected tree before creating directories or changing any ACL.
+$null = Test-LocalPath $ClientDir -Recurse
+if ($FarmNode) {
+    foreach ($farmDir in @($CacheDir, $FarmPrefsDir)) {
+        $null = Test-LocalPath $farmDir -Recurse:(-not $PerAccountFarm)
+    }
+}
 New-Item -ItemType Directory -Force -Path $ClientDir | Out-Null
 
 # Harden shared install ACL: strip inheritance (C:\ grants Authenticated Users modify by default),
@@ -506,6 +534,33 @@ If jobs execute as individual submitters ("run as submitter"), give each account
        if ($full -notmatch '\\') { throw "Error: A drive root cannot be used as a local directory: $Dir" }
        return $full
    }
+
+   # Check each component before descending. Only a missing path is safe to create.
+   function Test-LocalPath([string]$Path, [switch]$Recurse) {
+       $current = [IO.Path]::GetPathRoot($Path)
+       foreach ($part in $Path.Substring($current.Length).Split("\")) {
+           $current = [IO.Path]::Combine($current, $part)
+           try { $attrs = [IO.File]::GetAttributes($current) }
+           catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $false }
+           if ($attrs -band [IO.FileAttributes]::ReparsePoint) {
+               throw "Error: Junction or symlink found at $current"
+           }
+       }
+       if ($Recurse) {
+           $pending = [Collections.Generic.Stack[string]]::new()
+           $pending.Push($Path)
+           while ($pending.Count) {
+               foreach ($item in (Get-ChildItem -LiteralPath $pending.Pop() -Force -ErrorAction Stop)) {
+                   if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                       throw "Error: Junction or symlink found at $($item.FullName)"
+                   }
+                   if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+               }
+           }
+       }
+       return $true
+   }
+
    $CacheDir = Resolve-LocalDir $CacheDir
    $FarmPrefsDir = Resolve-LocalDir $FarmPrefsDir
    $roots = @{ cache = $CacheDir; prefs = $FarmPrefsDir }
@@ -531,14 +586,10 @@ If jobs execute as individual submitters ("run as submitter"), give each account
        $name = $account.Split("\")[-1]
        foreach ($kind in $roots.Keys) {
            $dir = Join-Path $roots[$kind] $name
-           if (Test-Path -LiteralPath $dir) {
-               # Accounts can create junctions in their own directories, and icacls /T follows them outside the tree
-               $link = @(Get-Item -LiteralPath $dir -Force) + @(Get-ChildItem -LiteralPath $dir -Recurse -Force -Attributes ReparsePoint) |
-                   Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1
-               if ($link) { throw "Error: Junction or symlink found; inspect and remove the link itself before retrying: $($link.FullName)" }
+           if (Test-LocalPath $dir -Recurse) {
                $file = Join-Path $backupDir "$kind-$name.acl"
                & icacls $dir /save $file /T /Q | Out-Null
-               if ($LASTEXITCODE -ne 0) { throw "Error: Failed to back up DACLs on $dir. Do not use this incomplete backup." }
+               if ($LASTEXITCODE -ne 0) { throw "Error: DACL backup failed from $dir to $file. Do not use this incomplete backup." }
            }
        }
    }
@@ -550,9 +601,9 @@ If jobs execute as individual submitters ("run as submitter"), give each account
            New-Item -ItemType Directory -Force -Path $dir | Out-Null
        }
        foreach ($dir in @($userCache, $userPrefs)) {
-           & icacls $dir /setowner "*S-1-5-32-544" /T /C /Q | Out-Null
+           & icacls $dir /setowner "*S-1-5-32-544" /T /Q | Out-Null
            if ($LASTEXITCODE -ne 0) { throw "Error: Failed to set owner on $dir (icacls exit code: $LASTEXITCODE)" }
-           & icacls $dir /reset /T /C /Q | Out-Null
+           & icacls $dir /reset /T /Q | Out-Null
            if ($LASTEXITCODE -ne 0) { throw "Error: Failed to reset ACLs on $dir (icacls exit code: $LASTEXITCODE)" }
            & icacls $dir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*$($sids[$account]):(OI)(CI)M" | Out-Null
            if ($LASTEXITCODE -ne 0) { throw "Error: Failed to apply ACLs on $dir (icacls exit code: $LASTEXITCODE)" }
@@ -561,26 +612,40 @@ If jobs execute as individual submitters ("run as submitter"), give each account
    ```
    **Windows recovery**
 
-   Keep the host out of the queue on failure. A failed backup stops the script before any account tree changes. Discard the incomplete backup, fix the cause, and rerun the full list. If a later step fails, only `SYSTEM` and `Administrators` may still have access. Retain the completed backup from that run before retrying.
+   Keep the host out of the queue and all writers stopped. In an elevated shell, load the `Resolve-LocalDir` and `Test-LocalPath` functions above before using the recovery examples. If a link is reported or a path cannot be verified, stop and inspect it before proceeding.
 
-   If the link check or backup fails because access is denied, administrators cannot read that path. Regain access from an elevated shell for the exact path named in the error, then rerun the full list; repeat if another path is reported. Do not target a junction or make either command recursive (`/R`, `/T`). The next backup records these modified DACLs, not the original ones (the ownership step is not yet verified on live hosts).
+   - **Link check or backup failed.** No account permissions have changed. Discard the incomplete backup. Check the exact path in the error. If the backup directory or `.acl` file is unwritable, fix the destination and retry without changing account permissions. Only use the steps below for confirmed access denial on the source.
+   - **Backup succeeded but repair failed.** Keep that complete backup. Some entries may already have changed and only `SYSTEM` and `Administrators` may still have access. If `/setowner` reports access denied, use `takeown` on the exact blocked item even if its DACL was readable. For other errors, fix the reported cause before retrying.
+
+   Take ownership of the single affected file or directory (not yet verified on live hosts). Do not add `/R` or `/T`.
 
    ```powershell
-   $path = "C:\rez-cache\alice\locked"  # <- EDIT THIS: the path named in the error
-   & takeown /F $path /A  # icacls /setowner cannot force a change of ownership
+   $ErrorActionPreference = "Stop"
+   $path = Resolve-LocalDir "C:\rez-cache\alice\locked"  # <- EDIT THIS: exact source path
+   if (-not (Test-LocalPath $path)) { throw "Error: Missing path: $path" }
+   & takeown /F $path /A
    if ($LASTEXITCODE -ne 0) { throw "Error: Failed to take ownership of $path" }
-   # On a file, icacls silently ignores an (OI)(CI) grant
-   $rights = if (Test-Path -LiteralPath $path -PathType Container) { "(OI)(CI)F" } else { "F" }
-   & icacls $path /grant "*S-1-5-32-544:$rights" /Q
+   ```
+
+   If access to that item is still denied after taking ownership, grant Administrators access to it alone. Omit inheritance flags so the grant does not propagate to children.
+
+   ```powershell
+   & icacls $path /grant "*S-1-5-32-544:F" /Q
    if ($LASTEXITCODE -ne 0) { throw "Error: Failed to grant Administrators access on $path" }
    ```
 
-   To restore an affected tree, first confirm that the account still has the same SID and the previous permissions are safe. Set `$backupDir` to the directory printed by that run and `$CacheDir` to the original shared cache root. Run the following in an elevated shell for `alice`, replacing the account name as needed.
+   Rerun the full account list. Each retry saves the current DACLs, including any recovery grants. Keep the original complete backup separate. If access is still denied, inspect explicit deny entries before continuing.
+
+   To restore an affected tree, first confirm that the account still has the same SID and the previous permissions are safe. Set `$backupDir` to the original complete backup directory and `$CacheDir` to the original shared cache root.
 
    ```powershell
-   # For preferences, pair prefs-alice.acl with the original $FarmPrefsDir instead.
-   $file = Join-Path $backupDir "cache-alice.acl"
-   & icacls $CacheDir.TrimEnd("\") /restore $file /Q
+   $ErrorActionPreference = "Stop"
+   $name = "alice"  # <- EDIT THIS: short account name
+   # For preferences, use $FarmPrefsDir and "prefs-$name.acl" together.
+   $root = Resolve-LocalDir $CacheDir
+   $file = Join-Path $backupDir "cache-$name.acl"
+   if (-not (Test-LocalPath (Join-Path $root $name) -Recurse)) { throw "Error: Missing account tree for $name" }
+   & icacls $root /restore $file /Q
    if ($LASTEXITCODE -ne 0) { throw "Error: Failed to restore DACLs from $file" }
    ```
 
