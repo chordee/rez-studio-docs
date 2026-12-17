@@ -480,10 +480,17 @@ If jobs execute as individual submitters ("run as submitter"), give each account
    # <- EDIT THIS: always list every account that executes farm jobs (DOMAIN\name form), even when repairing only one;
    # a partial list bypasses the duplicate check below
    $accounts = @("STUDIO\alice", "STUDIO\bob")
-   foreach ($root in @($CacheDir, $FarmPrefsDir)) {
+   $roots = @{ cache = $CacheDir; prefs = $FarmPrefsDir }
+   foreach ($root in $roots.Values) {
        if ($root -notmatch '^[A-Za-z]:[\\/]') {
            throw "Error: CacheDir and FarmPrefsDir must be full local paths such as C:\rez-cache: $root"
        }
+   }
+   $cachePath = [IO.Path]::GetFullPath($CacheDir).TrimEnd("\") + "\"
+   $prefsPath = [IO.Path]::GetFullPath($FarmPrefsDir).TrimEnd("\") + "\"
+   if ($cachePath.StartsWith($prefsPath, [StringComparison]::OrdinalIgnoreCase) -or
+       $prefsPath.StartsWith($cachePath, [StringComparison]::OrdinalIgnoreCase)) {
+       throw "Error: CacheDir and FarmPrefsDir must be separate, non-nested directories."
    }
    # Directories use the short name, so refuse duplicates before changing anything
    $duplicates = @($accounts | Group-Object { $_.Split("\")[-1] } | Where-Object Count -gt 1)
@@ -492,6 +499,21 @@ If jobs execute as individual submitters ("run as submitter"), give each account
    $sids = @{}
    foreach ($account in $accounts) {
        $sids[$account] = ([Security.Principal.NTAccount]$account).Translate([Security.Principal.SecurityIdentifier]).Value
+   }
+   # Save every existing account tree before the first ownership or DACL change.
+   $backupDir = Join-Path $env:LOCALAPPDATA ("RezFarmAcl-" + [guid]::NewGuid())
+   New-Item -ItemType Directory -Path $backupDir | Out-Null
+   Write-Host "DACL backup directory: $backupDir"
+   foreach ($account in $accounts) {
+       $name = $account.Split("\")[-1]
+       foreach ($kind in $roots.Keys) {
+           $dir = Join-Path $roots[$kind] $name
+           if (Test-Path -LiteralPath $dir) {
+               $file = Join-Path $backupDir "$kind-$name.acl"
+               & icacls $dir /save $file /T /Q | Out-Null
+               if ($LASTEXITCODE -ne 0) { throw "Error: Failed to back up DACLs on $dir. Do not use this incomplete backup." }
+           }
+       }
    }
    foreach ($account in $accounts) {
        $name = $account.Split("\")[-1]
@@ -510,7 +532,20 @@ If jobs execute as individual submitters ("run as submitter"), give each account
        }
    }
    ```
-   If the step fails partway, the affected directory may be accessible only to `SYSTEM` and `Administrators`. Keep the host out of the queue, fix the cause, and rerun the full list. Verify with two accounts that each can read and write only its own directories before accepting jobs. Linux `systemd-tmpfiles` `d` lines do not reset existing per-account ownership recursively.
+   **Windows recovery**
+
+   Keep the host out of the queue on failure. A failed backup stops the script before any account tree changes. Discard the incomplete backup, fix the cause, and rerun the full list. If a later step fails, only `SYSTEM` and `Administrators` may still have access. Retain the completed backup from that run before retrying.
+
+   To restore an affected tree, first confirm that the account still has the same SID and the previous permissions are safe. Set `$backupDir` to the directory printed by that run and `$CacheDir` to the original shared cache root. Run the following in an elevated shell for `alice`, replacing the account name as needed.
+
+   ```powershell
+   # For preferences, pair prefs-alice.acl with the original $FarmPrefsDir instead.
+   $file = Join-Path $backupDir "cache-alice.acl"
+   & icacls $CacheDir /restore $file /Q
+   if ($LASTEXITCODE -ne 0) { throw "Error: Failed to restore DACLs from $file" }
+   ```
+
+   [`icacls /save` and `/restore`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/icacls) cover DACLs only. Ownership, file contents, and newly created paths are outside the backup. Keep backups outside both farm roots in the administrator's private profile. Verify with two accounts that each can read and write only its own directories before accepting jobs. Linux `systemd-tmpfiles` `d` lines do not reset existing per-account ownership recursively.
 
 > [!WARNING]
 > **The cache directory must already exist and be writable by the Worker**
