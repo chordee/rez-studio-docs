@@ -97,10 +97,14 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 # relative paths (including C:dir) against different directories, which would defeat the nesting check below
 $pathsToValidate = if ($FarmNode) { @($ClientDir, $CacheDir, $FarmPrefsDir) } else { @($ClientDir) }
 foreach ($dir in $pathsToValidate) {
-    if ($dir -notmatch '^[A-Za-z]:[\\/]') {
-        throw "Error: Local directory parameters must be full local paths such as C:\rez-client: $dir"
+    if ($dir -notmatch '^[A-Za-z]:[\\/]+[^\\/]') {
+        throw "Error: Local directory parameters must be full local paths such as C:\rez-client (not a drive root): $dir"
     }
 }
+# PowerShell 5.1 passes "D:\Farm Cache\" to icacls with the closing quote escaped, so drop trailing backslashes
+$ClientDir = $ClientDir.TrimEnd("\")
+$CacheDir = $CacheDir.TrimEnd("\")
+$FarmPrefsDir = $FarmPrefsDir.TrimEnd("\")
 
 # Farm nodes must specify the Worker identity or -PerAccountFarm: if the cache dir exists but is unwritable by the Worker, rez-env fails (exit 1)
 if ($PerAccountFarm -and -not $FarmNode) {
@@ -137,9 +141,15 @@ $sidUsers = "*S-1-5-32-545"
 # /inheritance:r only removes inherited ACEs and /grant:r only replaces grants for the named SIDs, leaving any pre-existing explicit ACEs (e.g. Users write) intact.
 # Therefore take ownership as Administrators first, run /reset to wipe all explicit ACEs, and then apply the allow-list.
 # -Recurse applies owner and reset to the whole tree (/T); without it, only $Path itself is changed.
+# icacls /T follows junctions and symlinks (even with /L) and would change files outside the tree, so refuse them first.
 function Set-AllowListAcl([string]$Path, [string[]]$Grants, [switch]$Recurse) {
     $treeArgs = @()
-    if ($Recurse) { $treeArgs = @("/T") }
+    if ($Recurse) {
+        $treeArgs = @("/T")
+        $link = @(Get-Item -LiteralPath $Path -Force) + @(Get-ChildItem -LiteralPath $Path -Recurse -Force -Attributes ReparsePoint) |
+            Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1
+        if ($link) { throw "Error: Refusing to change ACLs through a junction or symlink: $($link.FullName)" }
+    }
     & icacls $Path /setowner $sidAdministrators @treeArgs /C /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Error: Failed to set owner on $Path (icacls exit code: $LASTEXITCODE)" }
     & icacls $Path /reset @treeArgs /C /Q | Out-Null
@@ -500,7 +510,7 @@ If jobs execute as individual submitters ("run as submitter"), give each account
    foreach ($account in $accounts) {
        $sids[$account] = ([Security.Principal.NTAccount]$account).Translate([Security.Principal.SecurityIdentifier]).Value
    }
-   # Save every existing account tree before the first ownership or DACL change.
+   # Save the DACLs of every existing account tree before the first ownership or DACL change.
    $backupDir = Join-Path $env:LOCALAPPDATA ("RezFarmAcl-" + [guid]::NewGuid())
    New-Item -ItemType Directory -Path $backupDir | Out-Null
    Write-Host "DACL backup directory: $backupDir"
@@ -509,6 +519,10 @@ If jobs execute as individual submitters ("run as submitter"), give each account
        foreach ($kind in $roots.Keys) {
            $dir = Join-Path $roots[$kind] $name
            if (Test-Path -LiteralPath $dir) {
+               # Accounts can create junctions in their own directories, and icacls /T follows them outside the tree
+               $link = @(Get-Item -LiteralPath $dir -Force) + @(Get-ChildItem -LiteralPath $dir -Recurse -Force -Attributes ReparsePoint) |
+                   Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1
+               if ($link) { throw "Error: Junction or symlink found; inspect and remove the link itself before retrying: $($link.FullName)" }
                $file = Join-Path $backupDir "$kind-$name.acl"
                & icacls $dir /save $file /T /Q | Out-Null
                if ($LASTEXITCODE -ne 0) { throw "Error: Failed to back up DACLs on $dir. Do not use this incomplete backup." }
@@ -536,12 +550,20 @@ If jobs execute as individual submitters ("run as submitter"), give each account
 
    Keep the host out of the queue on failure. A failed backup stops the script before any account tree changes. Discard the incomplete backup, fix the cause, and rerun the full list. If a later step fails, only `SYSTEM` and `Administrators` may still have access. Retain the completed backup from that run before retrying.
 
+   If the link check or backup fails because access is denied, administrators cannot read that path. Regain access from an elevated shell for the exact path named in the error, then rerun the full list; repeat if another path is reported. Do not add `/T`, which follows junctions. The next backup records these modified DACLs, not the original ones (the ownership step is not yet verified on live hosts).
+
+   ```powershell
+   $path = "C:\rez-cache\alice\locked"  # <- EDIT THIS: the path named in the error
+   & icacls $path /setowner "*S-1-5-32-544" /Q
+   & icacls $path /grant "*S-1-5-32-544:(OI)(CI)F" /Q
+   ```
+
    To restore an affected tree, first confirm that the account still has the same SID and the previous permissions are safe. Set `$backupDir` to the directory printed by that run and `$CacheDir` to the original shared cache root. Run the following in an elevated shell for `alice`, replacing the account name as needed.
 
    ```powershell
    # For preferences, pair prefs-alice.acl with the original $FarmPrefsDir instead.
    $file = Join-Path $backupDir "cache-alice.acl"
-   & icacls $CacheDir /restore $file /Q
+   & icacls $CacheDir.TrimEnd("\") /restore $file /Q
    if ($LASTEXITCODE -ne 0) { throw "Error: Failed to restore DACLs from $file" }
    ```
 

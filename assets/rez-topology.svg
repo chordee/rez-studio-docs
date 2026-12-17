@@ -85,7 +85,7 @@
   <path d="M 300 308 L 180 308 L 180 367" fill="none" stroke="#9ca3af" stroke-width="1.75" marker-end="url(#arrow-nas)" />
   <path d="M 300 308 L 612 308 L 612 367" fill="none" stroke="#9ca3af" stroke-width="1.75" marker-end="url(#arrow-nas)" />
   <rect x="236" y="296" width="320" height="24" rx="6" fill="#141415" stroke="#3a3a42" stroke-width="1" />
-  <text x="396" y="312" text-anchor="middle" class="wire-label" fill="#d4d4d8">Read-only packages &amp; config (UNC / /mnt/x)</text>
+  <text x="396" y="312" text-anchor="middle" class="wire-label" fill="#d4d4d8">Read-only packages &amp; config (Win: UNC, Linux: /mnt/x)</text>
 
   <!-- Crossing bridge mask -->
   <rect x="606" y="344" width="12" height="8" fill="#141415" />
